@@ -24,5 +24,9 @@
         "sortablejs": "^1.15.6",
         "tinymce": "^7.6.0",
         "vanilla-picker": "^2.12.3"
+    },
+    "allowScripts": {
+        "esbuild@0.21.5": true,
+        "fsevents@2.3.3": true
     }
 }
