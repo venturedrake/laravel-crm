@@ -7,6 +7,7 @@ use VentureDrake\LaravelCrm\Models\Delivery;
 use VentureDrake\LaravelCrm\Models\Field;
 use VentureDrake\LaravelCrm\Models\FieldModel;
 use VentureDrake\LaravelCrm\Models\Order;
+use VentureDrake\LaravelCrm\Models\Organization;
 use VentureDrake\LaravelCrm\Models\Pipeline;
 use VentureDrake\LaravelCrm\Models\Product;
 use VentureDrake\LaravelCrm\Models\ProductPrice;
@@ -153,6 +154,18 @@ class FixtureProvider extends ServiceProvider
                     'projectCode' => $quote->fields()->whereHas('field', fn ($query) => $query->where('name', 'Project Code'))->value('value'),
                     'updated' => $quote->updated_at->getTimestamp(),
                 ];
+            });
+            // Issue #156: the annual revenue money input. Deliberately not in
+            // families(), which /fixture/start walks to build documents.
+            Route::get('/fixture/organization/{id?}', function ($id = null) {
+                $parameters = $id ? ['organization' => Organization::findOrFail($id)] : [];
+
+                return view()->file(__DIR__.'/page.blade.php', ['component' => 'crm-organization-'.($id ? 'edit' : 'create'), 'parameters' => $parameters]);
+            });
+            Route::get('/fixture/organization-result/{name}', function ($name) {
+                $organization = Organization::where('name', $name)->latest('id')->first();
+
+                return ['id' => $organization?->id, 'annualRevenue' => $organization?->getRawOriginal('annual_revenue')];
             });
             Route::get('/fixture/result/{order}', function (Order $order) {
                 $line = $order->orderProducts()->first();
