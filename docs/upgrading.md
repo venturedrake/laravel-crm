@@ -178,6 +178,46 @@ exists and composer reports the script returned a non-zero exit code. Delete the
 
 ## Version-specific notes
 
+## 2.7.3
+
+This is a bug-fix release. Run these commands in the host application when upgrading from 2.7.2.
+
+```bash
+composer update venturedrake/laravel-crm
+php artisan laravelcrm:update
+```
+
+This patch adds no migrations or config keys. The Artisan command advances the `db_version`
+marker to 2.7.3.
+
+### Assets rebuilt
+
+The fix for money inputs that never saved (#156) is in JavaScript, so this release ships a new
+`app-*.js` build and `manifest.json`. The composer hook (`laravelcrm:upgrade`) republishes them,
+and `laravelcrm:update` runs it too. If your deploy skips the composer hook, republish the assets
+with `php artisan laravelcrm:upgrade`. **Until you do, money inputs such as an organization's annual
+revenue still do not save.**
+
+### Task times are read in the CRM timezone
+
+Task start and due times come from `datetime-local` inputs and are stored as wall-clock time in
+the CRM timezone (the `timezone` setting). Earlier releases read them back in the app timezone. On
+an install where the two timezones differ, relative times ("due in 2 hours"), overdue badges and
+the dashboard's upcoming and overdue tasks now move to the correct values. Task, call, meeting
+and lunch reminders also fire at the right time. Stored data is not changed. Installs whose CRM
+timezone is the same as the app timezone see no difference.
+
+### Views to re-publish
+
+If you have published views into `resources/views/vendor/laravel-crm`, this release changes these:
+
+| View | What you miss if you keep the old copy |
+|---|---|
+| `deliveries/pdf.blade.php`, `pdfs/bold/delivery.blade.php`, `pdfs/compact/delivery.blade.php`, `pdfs/modern/delivery.blade.php`, `pdfs/professional/delivery.blade.php` | The state and postcode on delivery PDFs, and the expected date in the configured date format |
+| `livewire/organizations/organization-form.blade.php` | The CRM currency symbol on the annual revenue input. The form still shows `$` |
+| `livewire/organizations/organization-show.blade.php` | Annual revenue shown in the CRM currency |
+| `livewire/organizations/organization-import.blade.php`, `livewire/people/person-import.blade.php`, `livewire/users/user-import.blade.php` | The fix that makes **Download sample CSV** download the file. A frozen copy still replaces the page with the CSV |
+
 ## 2.7.2
 
 **Previously delivered unsigned email and SMS campaign click links will return HTTP 403**

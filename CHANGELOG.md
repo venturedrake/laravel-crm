@@ -10,6 +10,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Calendar
 - Payments
 
+## 2.7.3 - 2026-11-30
+
+A bug-fix release. Read the [2.7.3 upgrade notes](docs/upgrading.md#273): the built assets changed, and task due times on an install whose CRM timezone differs from the app timezone now display differently.
+
+### Changed
+- **Version bumped to `2.7.3`.** This is a patch release. It adds no migrations, config keys or dependency changes
+
+### Fixed
+- **Money inputs never saved (#156).** Mary's `<x-mary-input money />` (for example an organization's annual revenue) calls `new Currency(...)`, but Mary does not bundle that class, so the input threw on load and never sent its value to Livewire. Mary's own `currency.js` is now bundled in `resources/js/app.js`, which ships as a new `app-*.js` build. Covered by `tests/Feature/MoneyInputAssetsTest.php` and `tests/browser/organization-money-input.spec.js`
+- **Task due and start times were read in the app timezone (#154).** They are entered with `datetime-local` and stored as wall-clock time in the CRM timezone. `Task` now casts `start_at` and `due_at` with `Casts\CrmLocalDateTime`, which reads them in the CRM timezone (`Support\CrmTimezone`), so "due in 2 hours" and overdue badges are correct. The dashboard's upcoming and overdue tasks compare against the CRM clock. `laravelcrm:reminders` reads its reminder window off the CRM clock too, so task, call, meeting and lunch reminders fire on time. Covered by `tests/Feature/Livewire/TaskTimezoneTest.php`
+- **Delivery PDFs dropped the state and postcode, and printed a raw expected date (#151).** All five delivery templates (`deliveries/pdf` and the bold, compact, modern and professional `pdfs/*/delivery`) print city, state and postcode on one line. They read the Address `code` column rather than a `postcode` attribute that does not exist, and skip empty lines. The expected delivery date uses the configured date format. Covered by `tests/Feature/Pdf/DeliveryPdfAddressAndDateTest.php`
+- **An order created from a quote started with an empty reference and no addresses (#157).** The order form is now prefilled with the quote's reference and the organization's billing and shipping addresses, preferring the primary one of each type. The order gets its own copies, so the organization's addresses are never changed. Covered by `tests/Feature/Livewire/OrderFromQuoteDefaultsTest.php`
+- **A delivery created from an order started with an empty shipping address (#150).** It is now prefilled from the order's shipping address. Covered by `tests/Feature/Livewire/BlankAddressFormTest.php`
+- **Organization annual revenue always showed a `$` (#155).** The form prefix and the show page use the CRM currency. An organization with no revenue now opens the edit form with the field empty, rather than `0`, so saving it leaves the revenue `null`. Covered by `tests/Feature/Livewire/OrganizationRevenueCurrencyTest.php`
+- **The product index search ignored the product's own SKU (#152).** It matched the name and variation SKUs only. It now matches the base product `code` too, and still respects the owner filter. Covered by `tests/Feature/Livewire/ProductVariationsFormTest.php`
+- **The Download sample CSV buttons on the organization, people and user import pages replaced the page with the CSV (#153).** Livewire's `wire:navigate` fetched the file and swapped it in as the page body. The buttons now use `no-wire-navigate`, so the browser downloads the file. Covered by `tests/Feature/ImportSampleCsvLinkTest.php`
+
 ## 2.7.2 - 2026-11-28
 
 Read the [2.7.2 upgrade notes](docs/upgrading.md#272) before deploying this security patch.
