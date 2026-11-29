@@ -86,8 +86,10 @@ class ProductIndex extends Component
         // calls three times per row.
         return Product::with(['xeroItem', 'productCategory', 'taxRate', 'ownerUser', 'productPrices'])
             ->when($this->search, function (Builder $q) {
-                // A variation's SKU finds its parent product.
+                // The product's name, its base SKU or a variation's SKU all
+                // find the product.
                 $q->where(fn (Builder $q) => $q->where('name', 'like', "%$this->search%")
+                    ->orWhere('code', 'like', "%$this->search%")
                     ->orWhereHas('productVariations', fn (Builder $v) => $v->where('code', 'like', "%$this->search%")));
             })
             ->when($this->user_id, fn (Builder $q) => $q->whereIn('user_owner_id', $this->user_id))
