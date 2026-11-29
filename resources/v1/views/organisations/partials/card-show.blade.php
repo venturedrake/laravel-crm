@@ -70,7 +70,7 @@
                     <dt class="col-sm-3 text-right">{{ ucfirst(__('laravel-crm::lang.number_of_employees')) }}</dt>
                     <dd class="col-sm-9">{{ $organization->number_of_employees }}</dd>
                     <dt class="col-sm-3 text-right">{{ ucfirst(__('laravel-crm::lang.annual_revenue')) }}</dt>
-                    <dd class="col-sm-9">{{ money($organization->annual_revenue, $organization->currency) }}</dd>
+                    <dd class="col-sm-9">{{ money($organization->annual_revenue, \VentureDrake\LaravelCrm\Support\Money::crmCurrency()) }}</dd>
                     <dt class="col-sm-3 text-right">{{ ucfirst(__('laravel-crm::lang.linkedin')) }}</dt>
                     <dd class="col-sm-9">https://linkedin.com/company/{{ $organization->linkedin }}</dd>
                     <dt class="col-sm-3 text-right">{{ ucfirst(__('laravel-crm::lang.description')) }}</dt>
