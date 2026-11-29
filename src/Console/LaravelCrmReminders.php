@@ -3,7 +3,6 @@
 namespace VentureDrake\LaravelCrm\Console;
 
 use App\User;
-use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Composer;
 use VentureDrake\LaravelCrm\Models\Call;
@@ -15,6 +14,7 @@ use VentureDrake\LaravelCrm\Notifications\LunchReminderNotification;
 use VentureDrake\LaravelCrm\Notifications\MeetingReminderNotification;
 use VentureDrake\LaravelCrm\Notifications\TaskReminderNotification;
 use VentureDrake\LaravelCrm\Services\SettingService;
+use VentureDrake\LaravelCrm\Support\CrmTimezone;
 
 class LaravelCrmReminders extends Command
 {
@@ -65,10 +65,16 @@ class LaravelCrmReminders extends Command
     {
         $this->info('Sending Laravel CRM Reminders...');
 
+        // Scheduled times are stored as CRM wall-clock time (see CrmTimezone), so the
+        // reminder window has to be read off the CRM clock, not the app's.
+        $now = CrmTimezone::now();
+        $from = $now->copy()->subMinutes(5)->format('Y-m-d H:i:00');
+        $to = $now->copy()->addMinutes(15)->format('Y-m-d H:i:00');
+
         foreach (Task::whereNull('completed_at')
             ->where('reminder_email', 0)
-            ->where('due_at', '>=', Carbon::now()->timezone($this->settingService->get('timezone')->value ?? 'UTC')->subMinutes(5)->format('Y-m-d H:i:\\00'))
-            ->where('due_at', '<=', Carbon::now()->timezone($this->settingService->get('timezone')->value ?? 'UTC')->addMinutes(15)->format('Y-m-d H:i:\\00'))
+            ->where('due_at', '>=', $from)
+            ->where('due_at', '<=', $to)
             ->orderBy('due_at', 'asc')
             ->get() as $task) {
             if ($task->user_assigned_id) {
@@ -86,8 +92,8 @@ class LaravelCrmReminders extends Command
         }
 
         foreach (Call::where('reminder_email', 0)
-            ->where('start_at', '>=', Carbon::now()->timezone($this->settingService->get('timezone')->value ?? 'UTC')->subMinutes(5)->format('Y-m-d H:i:\\00'))
-            ->where('start_at', '<=', Carbon::now()->timezone($this->settingService->get('timezone')->value ?? 'UTC')->addMinutes(15)->format('Y-m-d H:i:\\00'))
+            ->where('start_at', '>=', $from)
+            ->where('start_at', '<=', $to)
             ->orderBy('start_at', 'asc')
             ->get() as $call) {
             if ($call->user_assigned_id) {
@@ -105,8 +111,8 @@ class LaravelCrmReminders extends Command
         }
 
         foreach (Meeting::where('reminder_email', 0)
-            ->where('start_at', '>=', Carbon::now()->timezone($this->settingService->get('timezone')->value ?? 'UTC')->subMinutes(5)->format('Y-m-d H:i:\\00'))
-            ->where('start_at', '<=', Carbon::now()->timezone($this->settingService->get('timezone')->value ?? 'UTC')->addMinutes(15)->format('Y-m-d H:i:\\00'))
+            ->where('start_at', '>=', $from)
+            ->where('start_at', '<=', $to)
             ->orderBy('start_at', 'asc')
             ->get() as $meeting) {
             if ($meeting->user_assigned_id) {
@@ -124,8 +130,8 @@ class LaravelCrmReminders extends Command
         }
 
         foreach (Lunch::where('reminder_email', 0)
-            ->where('start_at', '>=', Carbon::now()->timezone($this->settingService->get('timezone')->value ?? 'UTC')->subMinutes(5)->format('Y-m-d H:i:\\00'))
-            ->where('start_at', '<=', Carbon::now()->timezone($this->settingService->get('timezone')->value ?? 'UTC')->addMinutes(15)->format('Y-m-d H:i:\\00'))
+            ->where('start_at', '>=', $from)
+            ->where('start_at', '<=', $to)
             ->orderBy('start_at', 'asc')
             ->get() as $lunch) {
             if ($lunch->user_assigned_id) {

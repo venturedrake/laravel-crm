@@ -519,6 +519,8 @@ class TestSchema
             $table->datetime('start_at')->nullable();
             $table->datetime('due_at')->nullable();
             $table->datetime('completed_at')->nullable();
+            $table->boolean('reminder_email')->default(false);
+            $table->boolean('reminder_sms')->default(false);
             $table->nullableMorphs('taskable');
             $table->unsignedBigInteger('user_created_id')->nullable();
             $table->unsignedBigInteger('user_updated_id')->nullable();

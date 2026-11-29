@@ -4,6 +4,7 @@ namespace VentureDrake\LaravelCrm\Models;
 
 use App\User;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use VentureDrake\LaravelCrm\Casts\CrmLocalDateTime;
 use VentureDrake\LaravelCrm\Traits\BelongsToTeams;
 use VentureDrake\LaravelCrm\Traits\HasCrmFields;
 use VentureDrake\LaravelCrm\Traits\HasGlobalSettings;
@@ -19,9 +20,15 @@ class Task extends Model
 
     protected $guarded = ['id'];
 
+    /**
+     * start_at / due_at are scheduled times, stored as wall-clock time in the CRM
+     * timezone (what the datetime-local inputs send). completed_at is a system
+     * timestamp in the app timezone. Compare the scheduled columns against
+     * CrmTimezone::wallClock(now()), never a bare now().
+     */
     protected $casts = [
-        'start_at' => 'datetime',
-        'due_at' => 'datetime',
+        'start_at' => CrmLocalDateTime::class,
+        'due_at' => CrmLocalDateTime::class,
         'completed_at' => 'datetime',
     ];
 
