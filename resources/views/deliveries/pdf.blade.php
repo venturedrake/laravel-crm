@@ -17,7 +17,7 @@
                             @if($order->reference)
                                 <br />
                             @endif    
-                            <strong>{{ ucwords(\VentureDrake\LaravelCrm\Support\DeliveryOptions::pdfExpectedLabel()) }}</strong> {{ $delivery->delivery_expected }}
+                            <strong>{{ ucwords(\VentureDrake\LaravelCrm\Support\DeliveryOptions::pdfExpectedLabel()) }}</strong> {{ $delivery->delivery_expected->format($dateFormat) }}
                         @endif
                     @if($order->reference || $delivery->delivery_expected)
                     </p>
@@ -43,17 +43,21 @@
                         <strong>{{ ucwords(__('laravel-crm::lang.phone')) }}: {{ $address->phone }}</strong><br >
                     @endif
                     @if($address)
-                        {{ $address->line1 }}<br />
+                        @if($address->line1)
+                            {{ $address->line1 }}<br />
+                        @endif
                         @if($address->line2)
                             {{ $address->line2 }}<br />
                         @endif
                         @if($address->line3)
                             {{ $address->line3 }}<br />
                         @endif
-                        {{ $address->city }}<br />
+                        @if($address->city || $address->state || $address->code)
+                            {{ $address->city }} {{ $address->state }} {{ $address->code }}<br />
+                        @endif
                         {{ $address->country }}
                     @elseif(isset($organization_address))
-                        @if($organization_address->line2)
+                        @if($organization_address->line1)
                             {{ $organization_address->line1 }}<br />
                         @endif
                         @if($organization_address->line2)
@@ -62,8 +66,8 @@
                         @if($organization_address->line3)
                             {{ $organization_address->line3 }}<br />
                         @endif
-                        @if($organization_address->city || $organization_address->state || $organization_address->postcode)
-                            {{ $organization_address->city }} {{ $organization_address->state }} {{ $organization_address->postcode }}<br />
+                        @if($organization_address->city || $organization_address->state || $organization_address->code)
+                            {{ $organization_address->city }} {{ $organization_address->state }} {{ $organization_address->code }}<br />
                         @endif
                         {{ $organization_address->country }}
                     @endif
