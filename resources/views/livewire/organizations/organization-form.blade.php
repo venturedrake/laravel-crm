@@ -12,7 +12,7 @@
             </div>
             <div class="grid lg:grid-cols-2 gap-5 items-start">
                 <x-mary-input wire:model="number_of_employees" label="{{ ucfirst(__('laravel-crm::lang.number_of_employees')) }}" />
-                <x-mary-input wire:model="annual_revenue" label="{{ ucfirst(__('laravel-crm::lang.annual_revenue')) }}" prefix="$" money />
+                <x-mary-input wire:model="annual_revenue" label="{{ ucfirst(__('laravel-crm::lang.annual_revenue')) }}" prefix="{{ \VentureDrake\LaravelCrm\Support\Money::currencySymbol() }}" money />
             </div>
             <x-mary-input wire:model="linkedin" label="{{ ucfirst(__('laravel-crm::lang.linkedin_company_page')) }}" prefix="https://www.linkedin.com/company/" />
             <x-mary-textarea wire:model="description" label="{{ ucwords(__('laravel-crm::lang.description')) }}" rows="5" />
