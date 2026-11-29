@@ -8,6 +8,7 @@ use VentureDrake\LaravelCrm\Livewire\Deliveries\Traits\HasDeliveryCommon;
 use VentureDrake\LaravelCrm\Models\AddressType;
 use VentureDrake\LaravelCrm\Models\Delivery;
 use VentureDrake\LaravelCrm\Models\Order;
+use VentureDrake\LaravelCrm\Support\AddressContent;
 use VentureDrake\LaravelCrm\Support\DeliveryOptions;
 
 class DeliveryCreate extends Component
@@ -29,7 +30,9 @@ class DeliveryCreate extends Component
         $this->pipeline_stage_id = $this->pipeline->pipelineStages->first()->id ?? null;
         $this->user_owner_id = auth()->user()->id;
 
-        $this->addresses['shipping']['address_type_id'] = AddressType::where('name', 'Shipping')->first()->id ?? null;
+        $shippingAddressTypeId = AddressType::where('name', 'Shipping')->first()->id ?? null;
+
+        $this->addresses['shipping']['address_type_id'] = $shippingAddressTypeId;
         $this->addresses['shipping']['country'] = app('laravel-crm.settings')->get('country', 'United States');
 
         switch ($this->fromModelType) {
@@ -38,6 +41,8 @@ class DeliveryCreate extends Component
                     $this->fromModel = $order;
                     $this->order = $order;
                     $this->order_id = $order->id;
+
+                    $this->prefillShippingAddress($order, $shippingAddressTypeId);
                 }
                 break;
         }
@@ -45,6 +50,38 @@ class DeliveryCreate extends Component
         if (request()->has('stage')) {
             $this->pipeline_stage_id = request()->stage;
         }
+    }
+
+    /**
+     * Start the shipping slot from the order's shipping address (#150). The
+     * delivery gets its own copy on save: the id is left null so the order's
+     * address is never touched. The stored `address` label and `name` are not
+     * copied - the form has no inputs for them, so they would be saved stale.
+     */
+    protected function prefillShippingAddress(Order $order, $shippingAddressTypeId): void
+    {
+        if (! $shippingAddressTypeId) {
+            return;
+        }
+
+        $address = $order->addresses->firstWhere('address_type_id', $shippingAddressTypeId);
+
+        // A row that is only a country (saved before #115) is not an address.
+        if (! $address || AddressContent::isBlank($address)) {
+            return;
+        }
+
+        foreach (['contact', 'phone', 'line1', 'line2', 'line3', 'city', 'state', 'code'] as $field) {
+            $this->addresses['shipping'][$field] = $address->{$field};
+        }
+
+        if (trim((string) $address->country) !== '') {
+            $this->addresses['shipping']['country'] = $address->country;
+        }
+
+        $this->addresses['shipping']['id'] = null;
+        $this->addresses['shipping']['address_type_id'] = $shippingAddressTypeId;
+        $this->addresses['shipping']['primary'] = 1;
     }
 
     public function save()

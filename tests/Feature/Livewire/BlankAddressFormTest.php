@@ -80,3 +80,97 @@ test('a delivery created with a blank address has none, and can be given one on 
         ->country->toBe('Australia')
         ->address_type_id->toBe($this->shippingTypeId);
 });
+
+/*
+ * Issue #150: a delivery created from an order starts from the order's
+ * shipping address, saved as the delivery's own copy.
+ */
+
+function giveOrderShippingAddress(Order $order, int $shippingTypeId): void
+{
+    $order->addresses()->create([
+        'external_id' => Str::uuid()->toString(), 'address_type_id' => $shippingTypeId,
+        'contact' => 'Jane Receiver', 'phone' => '0400 000 000',
+        'line1' => '12 Test Street', 'city' => 'Sydney', 'state' => 'NSW', 'code' => '2000',
+        'country' => 'United States',
+    ]);
+}
+
+function assertShippingPrefilled($component, int $shippingTypeId)
+{
+    return $component
+        ->assertSet('addresses.shipping.id', null)
+        ->assertSet('addresses.shipping.address_type_id', $shippingTypeId)
+        ->assertSet('addresses.shipping.contact', 'Jane Receiver')
+        ->assertSet('addresses.shipping.phone', '0400 000 000')
+        ->assertSet('addresses.shipping.line1', '12 Test Street')
+        ->assertSet('addresses.shipping.city', 'Sydney')
+        ->assertSet('addresses.shipping.state', 'NSW')
+        ->assertSet('addresses.shipping.code', '2000')
+        ->assertSet('addresses.shipping.country', 'United States');
+}
+
+test('a delivery from an order is prefilled with the order shipping address', function () {
+    giveOrderShippingAddress($this->order, $this->shippingTypeId);
+
+    assertShippingPrefilled(
+        Livewire::test(DeliveryCreate::class, ['fromModelType' => 'order', 'fromModelId' => $this->order->id]),
+        $this->shippingTypeId
+    );
+});
+
+test('editing the prefilled address saves it on the delivery and leaves the order alone', function () {
+    giveOrderShippingAddress($this->order, $this->shippingTypeId);
+
+    Livewire::test(DeliveryCreate::class, ['fromModelType' => 'order', 'fromModelId' => $this->order->id])
+        ->set('addresses.shipping.line1', '99 Changed Road')
+        ->set('products', [])
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(Delivery::sole()->addresses()->sole())
+        ->line1->toBe('99 Changed Road')
+        ->city->toBe('Sydney')
+        ->address_type_id->toBe($this->shippingTypeId);
+
+    expect($this->order->addresses()->count())->toBe(1);
+    expect($this->order->addresses()->sole()->line1)->toBe('12 Test Street');
+});
+
+test('every partial delivery from an order gets the same prefill', function () {
+    giveOrderShippingAddress($this->order, $this->shippingTypeId);
+
+    Livewire::test(DeliveryCreate::class, ['fromModelType' => 'order', 'fromModelId' => $this->order->id])
+        ->set('products', [])
+        ->call('save')
+        ->assertHasNoErrors();
+
+    assertShippingPrefilled(
+        Livewire::test(DeliveryCreate::class, ['fromModelType' => 'order', 'fromModelId' => $this->order->id]),
+        $this->shippingTypeId
+    );
+});
+
+test('an order with no shipping address leaves the delivery address blank', function () {
+    $this->order->addresses()->create([
+        'external_id' => Str::uuid()->toString(), 'address_type_id' => $this->billingTypeId,
+        'line1' => '1 Billing Lane', 'city' => 'Melbourne', 'country' => 'New Zealand',
+    ]);
+
+    Livewire::test(DeliveryCreate::class, ['fromModelType' => 'order', 'fromModelId' => $this->order->id])
+        ->assertSet('addresses.shipping.line1', null)
+        ->assertSet('addresses.shipping.city', null)
+        ->assertSet('addresses.shipping.country', 'Australia')
+        ->assertSet('addresses.shipping.address_type_id', $this->shippingTypeId);
+});
+
+test('a country-only shipping address on the order is ignored', function () {
+    $this->order->addresses()->create([
+        'external_id' => Str::uuid()->toString(), 'address_type_id' => $this->shippingTypeId,
+        'country' => 'New Zealand',
+    ]);
+
+    Livewire::test(DeliveryCreate::class, ['fromModelType' => 'order', 'fromModelId' => $this->order->id])
+        ->assertSet('addresses.shipping.line1', null)
+        ->assertSet('addresses.shipping.country', 'Australia');
+});
