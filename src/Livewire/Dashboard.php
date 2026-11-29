@@ -17,6 +17,7 @@ use VentureDrake\LaravelCrm\Models\PipelineStage;
 use VentureDrake\LaravelCrm\Models\PurchaseOrder;
 use VentureDrake\LaravelCrm\Models\Quote;
 use VentureDrake\LaravelCrm\Models\Task;
+use VentureDrake\LaravelCrm\Support\CrmTimezone;
 
 class Dashboard extends Component
 {
@@ -247,10 +248,11 @@ class Dashboard extends Component
 
     // --- Upcoming Tasks ---
 
+    // due_at holds CRM wall-clock time, so "now" has to be on the same clock.
     public function getUpcomingTasksProperty()
     {
         return Task::whereNull('completed_at')
-            ->where('due_at', '>=', now())
+            ->where('due_at', '>=', CrmTimezone::wallClock(now()))
             ->orderBy('due_at')
             ->limit(5)
             ->get();
@@ -259,7 +261,7 @@ class Dashboard extends Component
     public function getOverdueTasksCountProperty(): int
     {
         return Task::whereNull('completed_at')
-            ->where('due_at', '<', now())
+            ->where('due_at', '<', CrmTimezone::wallClock(now()))
             ->count();
     }
 
