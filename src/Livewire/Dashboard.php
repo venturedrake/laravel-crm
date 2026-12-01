@@ -303,7 +303,7 @@ class Dashboard extends Component
             $current = $start->copy();
             while ($current <= $end) {
                 $labels[] = $current->format('H:i');
-                $current->addHour();
+                $current = $current->addHour();
             }
         } elseif ($granularity === 'day') {
             $period = CarbonPeriod::create($start->copy()->startOfDay(), $end->copy()->startOfDay());
@@ -314,13 +314,13 @@ class Dashboard extends Component
             $current = $start->copy()->startOfWeek();
             while ($current <= $end) {
                 $labels[] = 'W'.$current->weekOfYear.' '.$current->format('M d');
-                $current->addWeek();
+                $current = $current->addWeek();
             }
         } else {
             $current = $start->copy()->startOfMonth();
             while ($current <= $end) {
                 $labels[] = $current->format('M Y');
-                $current->addMonth();
+                $current = $current->addMonth();
             }
         }
 
