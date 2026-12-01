@@ -178,6 +178,20 @@ exists and composer reports the script returned a non-zero exit code. Delete the
 
 ## Version-specific notes
 
+## 2.7.4
+
+This is a bug-fix release. Run these commands in the host application when upgrading from 2.7.3.
+
+```bash
+composer update venturedrake/laravel-crm
+php artisan laravelcrm:update
+```
+
+This patch adds no migrations, config keys, views or assets, so you do not need to re-publish
+anything. The Artisan command advances the `db_version` marker to 2.7.4.
+
+If you upgrade from an earlier version, also follow the 2.7.3 notes.
+
 ## 2.7.3
 
 This is a bug-fix release. Run these commands in the host application when upgrading from 2.7.2.

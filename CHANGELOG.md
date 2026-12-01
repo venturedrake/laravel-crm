@@ -10,6 +10,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Calendar
 - Payments
 
+## 2.7.4 - 2026-12-02
+
+A bug-fix release. Read the [2.7.4 upgrade notes](docs/upgrading.md#274).
+
+### Changed
+- **Version bumped to `2.7.4`.** This is a patch release. It adds no migrations, config keys, views, assets or dependency changes
+
+### Fixed
+- **The dashboard hung, or threw on PHP 8.5, when the host app uses immutable dates.** If a host app calls `Date::use(CarbonImmutable::class)`, `now()` returns an immutable Carbon. The dashboard chart built its hourly, weekly and monthly labels with `$current->addHour()` and similar calls, and threw away the result. An immutable `$current` never moved forward, so the loop never ended (PHP 8.5 throws a `#[\NoDiscard]` error instead). The loop now reassigns `$current`, so it works with both mutable and immutable dates. Covered by `tests/Feature/Livewire/DashboardDateLabelsTest.php`
+
 ## 2.7.3 - 2026-11-30
 
 A bug-fix release. Read the [2.7.3 upgrade notes](docs/upgrading.md#273): the built assets changed, and task due times on an install whose CRM timezone differs from the app timezone now display differently.
