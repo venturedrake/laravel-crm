@@ -7,6 +7,7 @@ use Livewire\Attributes\On;
 use Livewire\Component;
 use Mary\Traits\Toast;
 use VentureDrake\LaravelCrm\Models\Task;
+use VentureDrake\LaravelCrm\Support\UserOption;
 
 class TaskRelated extends Component
 {
@@ -52,8 +53,8 @@ class TaskRelated extends Component
                 'nullable',
                 filled($this->start_at) ? 'after_or_equal:start_at' : null,
             ]),
-            'user_owner_id' => 'nullable',
-            'user_assigned_id' => 'nullable',
+            'user_owner_id' => UserOption::rules($this->user_owner_id),
+            'user_assigned_id' => UserOption::rules($this->user_assigned_id),
         ]);
 
         $task = $this->model->tasks()->create([
@@ -61,8 +62,8 @@ class TaskRelated extends Component
             'description' => $this->description,
             'start_at' => $this->normalizeDatetime($this->start_at),
             'due_at' => $this->normalizeDatetime($this->due_at),
-            'user_owner_id' => $this->user_owner_id,
-            'user_assigned_id' => $this->user_assigned_id,
+            'user_owner_id' => UserOption::id($this->user_owner_id),
+            'user_assigned_id' => UserOption::id($this->user_assigned_id),
         ]);
 
         $this->model->activities()->create([
