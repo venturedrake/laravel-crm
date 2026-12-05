@@ -4,6 +4,7 @@ namespace VentureDrake\LaravelCrm\Services;
 
 use VentureDrake\LaravelCrm\Models\Task;
 use VentureDrake\LaravelCrm\Repositories\TaskRepository;
+use VentureDrake\LaravelCrm\Support\UserOption;
 
 class TaskService
 {
@@ -27,8 +28,8 @@ class TaskService
             'description' => $request->description,
             'start_at' => $request->start_at,
             'due_at' => $request->due_at,
-            'user_owner_id' => $request->user_owner_id,
-            'user_assigned_id' => $request->user_assigned_id,
+            'user_owner_id' => UserOption::id($request->user_owner_id),
+            'user_assigned_id' => UserOption::id($request->user_assigned_id),
         ]);
     }
 
@@ -39,8 +40,8 @@ class TaskService
             'description' => $request->description,
             'start_at' => $request->start_at,
             'due_at' => $request->due_at,
-            'user_owner_id' => $request->user_owner_id,
-            'user_assigned_id' => $request->user_assigned_id,
+            'user_owner_id' => UserOption::id($request->user_owner_id),
+            'user_assigned_id' => UserOption::id($request->user_assigned_id),
         ]);
 
         return $task;

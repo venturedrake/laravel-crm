@@ -5,6 +5,7 @@ namespace VentureDrake\LaravelCrm\Livewire\Tasks\Traits;
 use Mary\Traits\Toast;
 use VentureDrake\LaravelCrm\Models\Task;
 use VentureDrake\LaravelCrm\Services\TaskService;
+use VentureDrake\LaravelCrm\Support\UserOption;
 use VentureDrake\LaravelCrm\Traits\HasCustomFormFields;
 
 trait HasTaskCommon
@@ -43,8 +44,8 @@ trait HasTaskCommon
                 'nullable',
                 filled($this->start_at) ? 'after_or_equal:start_at' : null,
             ]),
-            'user_owner_id' => 'nullable',
-            'user_assigned_id' => 'nullable',
+            'user_owner_id' => UserOption::rules($this->user_owner_id),
+            'user_assigned_id' => UserOption::rules($this->user_assigned_id),
         ], $this->customFieldRules());
     }
 

@@ -6,6 +6,7 @@ use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Livewire\Component;
 use Mary\Traits\Toast;
 use VentureDrake\LaravelCrm\Models\Task;
+use VentureDrake\LaravelCrm\Support\UserOption;
 
 class TaskItem extends Component
 {
@@ -55,8 +56,9 @@ class TaskItem extends Component
         $this->start_at = $this->task->start_at?->format('Y-m-d\TH:i');
         $this->due_at = $this->task->due_at?->format('Y-m-d\TH:i');
         $this->completed_at = $this->task->completed_at?->toDateTimeString();
-        $this->user_owner_id = $this->task->user_owner_id;
-        $this->user_assigned_id = $this->task->user_assigned_id;
+        // Select "Unallocated" explicitly rather than relying on the browser's first option.
+        $this->user_owner_id = $this->task->user_owner_id ?? UserOption::UNALLOCATED;
+        $this->user_assigned_id = $this->task->user_assigned_id ?? UserOption::UNALLOCATED;
     }
 
     public function edit(): void
@@ -83,6 +85,8 @@ class TaskItem extends Component
                 'nullable',
                 filled($this->start_at) ? 'after_or_equal:start_at' : null,
             ]),
+            'user_owner_id' => UserOption::rules($this->user_owner_id),
+            'user_assigned_id' => UserOption::rules($this->user_assigned_id),
         ]);
 
         $this->task->update([
@@ -90,8 +94,8 @@ class TaskItem extends Component
             'description' => $this->description,
             'start_at' => $this->normalizeDatetime($this->start_at),
             'due_at' => $this->normalizeDatetime($this->due_at),
-            'user_owner_id' => $this->user_owner_id,
-            'user_assigned_id' => $this->user_assigned_id,
+            'user_owner_id' => UserOption::id($this->user_owner_id),
+            'user_assigned_id' => UserOption::id($this->user_assigned_id),
         ]);
 
         $this->dispatch('task-updated');

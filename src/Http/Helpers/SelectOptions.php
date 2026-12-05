@@ -7,6 +7,7 @@ use Carbon\Carbon;
 use Rinvex\Country\CountryLoader;
 use Rinvex\Country\CurrencyLoader;
 use VentureDrake\LaravelCrm\Models\Timezone;
+use VentureDrake\LaravelCrm\Support\UserOption;
 
 function optionsFromModel($model, $null = true)
 {
@@ -56,7 +57,7 @@ function usersOptions($null = true, $unallocated = true)
 
     if ($unallocated) {
         $items[] = [
-            'id' => 0,
+            'id' => UserOption::UNALLOCATED,
             'name' => ucfirst(__('laravel-crm::lang.unallocated')),
         ];
     }
