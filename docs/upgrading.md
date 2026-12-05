@@ -178,6 +178,35 @@ exists and composer reports the script returned a non-zero exit code. Delete the
 
 ## Version-specific notes
 
+## 2.7.5
+
+This is a bug-fix release. Run these commands in the host application when upgrading from 2.7.4.
+
+```bash
+composer update venturedrake/laravel-crm
+php artisan laravelcrm:update
+```
+
+This patch adds no migrations, config keys or assets. The Artisan command advances the
+`db_version` marker to 2.7.5.
+
+### Activity timestamps
+
+The activity feed and the activity timeline on related records now show `created_at` in the CRM
+timezone (the `timezone` setting), formatted with the `date_format` and `time_format` settings
+(defaults `Y-m-d` and `g:i A`). Earlier releases showed the app-timezone time in a hard-coded
+`m/d/Y h:i A` format, so these timestamps now look different. Stored data is not changed.
+
+### Views to re-publish
+
+If you have published views into `resources/views/vendor/laravel-crm`, this release changes these:
+
+| View | What you miss if you keep the old copy |
+|---|---|
+| `livewire/activities/activity-feed.blade.php`, `livewire/activities/activity-index.blade.php` | Activity timestamps in the CRM timezone and date format. A published copy keeps the old hard-coded `m/d/Y h:i A` format |
+
+If you upgrade from an earlier version, also follow the 2.7.4 notes.
+
 ## 2.7.4
 
 This is a bug-fix release. Run these commands in the host application when upgrading from 2.7.3.
