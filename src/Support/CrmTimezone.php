@@ -53,6 +53,50 @@ class CrmTimezone
         return Carbon::instance($at)->setTimezone(self::name())->format($format);
     }
 
+    /**
+     * A system timestamp (created_at etc., stored in the app timezone) shown on the
+     * CRM clock in the configured date and time formats.
+     */
+    public static function formatDateTime(DateTimeInterface $at): string
+    {
+        return Carbon::instance($at)
+            ->setTimezone(self::name())
+            ->format(self::dateFormat().' '.self::timeFormat());
+    }
+
+    /**
+     * The `date_format` setting, then config('laravel-crm.date_format'), then Y-m-d.
+     */
+    public static function dateFormat(): string
+    {
+        return self::format('date_format', 'Y-m-d');
+    }
+
+    /**
+     * The `time_format` setting, then config('laravel-crm.time_format'), then g:i A.
+     */
+    public static function timeFormat(): string
+    {
+        return self::format('time_format', 'g:i A');
+    }
+
+    private static function format(string $name, string $default): string
+    {
+        try {
+            $setting = app('laravel-crm.settings')->get($name);
+        } catch (Throwable) {
+            $setting = null;
+        }
+
+        foreach ([$setting, config('laravel-crm.'.$name)] as $candidate) {
+            if (is_string($candidate) && $candidate !== '') {
+                return $candidate;
+            }
+        }
+
+        return $default;
+    }
+
     private static function isValid(string $timezone): bool
     {
         if ($timezone === '') {
