@@ -1133,4 +1133,12 @@ return [
     'pipeline_stage_order_invalid' => 'include every current stage exactly once.',
     'pipeline_stage_order_capacity' => 'stage positions cannot exceed 127. Reorder existing stages to remove gaps, or remove an unused stage before adding another.',
     'pipeline_stage_order_failed' => 'the move could not be confirmed. Reload the page to check the current order before trying again.',
+
+    // Pushing a new invoice or purchase order to Xero
+    'xero_push_not_saved' => 'the :document wasn\'t saved. :reason',
+    'xero_push_saved_warning' => 'the :document was saved, but not sent to Xero. :reason',
+    'xero_push_rejected' => 'Xero rejected it: :reason',
+    'xero_push_failed' => 'something went wrong sending it to Xero. Check the Xero connection.',
+    'xero_organization_missing' => 'Xero needs a contact for the :document. Choose an organization linked to a Xero contact.',
+    'xero_contact_missing' => ':name isn\'t linked to a Xero contact. Run the Xero contact sync or link it first.',
 ];

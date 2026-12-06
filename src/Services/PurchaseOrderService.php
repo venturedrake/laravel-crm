@@ -2,10 +2,9 @@
 
 namespace VentureDrake\LaravelCrm\Services;
 
-use Carbon\Carbon;
-use Dcblogdev\Xero\Facades\Xero;
 use Illuminate\Support\Facades\DB;
 use Ramsey\Uuid\Uuid;
+use VentureDrake\LaravelCrm\Exceptions\XeroPushFailed;
 use VentureDrake\LaravelCrm\Models\Address;
 use VentureDrake\LaravelCrm\Models\OrderProduct;
 use VentureDrake\LaravelCrm\Models\Product;
@@ -20,8 +19,7 @@ use VentureDrake\LaravelCrm\Support\LineAmount;
 use VentureDrake\LaravelCrm\Support\Money;
 use VentureDrake\LaravelCrm\Support\PdfTemplateRegistry;
 use VentureDrake\LaravelCrm\Support\Quantity;
-use VentureDrake\LaravelCrm\Support\XeroIntegration;
-use VentureDrake\LaravelCrm\Support\XeroLineItem;
+use VentureDrake\LaravelCrm\Support\XeroDocumentPush;
 use VentureDrake\LaravelCrm\Traits\ResolvesProductVariation;
 
 class PurchaseOrderService
@@ -117,10 +115,8 @@ class PurchaseOrderService
 
             $this->syncTotals($purchaseOrder);
 
-            // After the commit, so a save that rolls back - including one
-            // wrapped by the form around custom fields - never leaves a
-            // purchase order in Xero with nothing behind it in the CRM.
-            DB::afterCommit(fn () => $this->pushToXero($purchaseOrder));
+            // Last, once the purchase order is complete: see pushToXero().
+            $this->pushToXero($purchaseOrder);
 
             return $purchaseOrder;
         });
@@ -253,51 +249,31 @@ class PurchaseOrderService
     }
 
     /**
-     * Push a newly created purchase order to Xero, when it is connected.
+     * Push a newly created purchase order to Xero, inside the save
+     * transaction - see InvoiceService::pushToXero() for why. The purchase
+     * order is saved only if Xero accepts it.
+     *
+     * Only when Xero is connected and the `xero_purchase_orders` setting is
+     * not switched off.
+     *
+     * @throws XeroPushFailed
      */
     protected function pushToXero(PurchaseOrder $purchaseOrder): void
     {
-        if (XeroIntegration::connected()) {
-            $lineItems = [];
-
-            foreach ($purchaseOrder->purchaseOrderLines as $line) {
-                $lineItems[] = [
-                    'Description' => XeroLineItem::description($line),
-                    'Quantity' => $line->quantity,
-                    'UnitAmount' => $line->price / 100,
-                    'TaxType' => 'INPUT',
-                    /* 'TaxAmount' => ($line->tax_total->value / 100), */
-                    // 'LineAmount' => null,
-                    'ItemCode' => XeroLineItem::itemCode($line),
-                    'AccountCode' => $line->product->purchase_account ?? 300,
-                ];
-            }
-
-            try {
-                $xeroPurchaseOrder = Xero::post('PurchaseOrders', $array = [
-                    'Status' => 'AUTHORISED',
-                    'Contact' => [
-                        'ContactID' => $purchaseOrder->organization->xeroContact->contact_id,
-                    ],
-                    'LineItems' => $lineItems ?? [],
-                    'Date' => ($purchaseOrder->issue_date) ? $purchaseOrder->issue_date->format('Y-m-d') : Carbon::now()->format('Y-m-d'),
-                    'DeliveryDate' => ($purchaseOrder->delivery_date) ? $purchaseOrder->delivery_date->format('Y-m-d') : Carbon::now()->addDays(30)->format('Y-m-d'),
-                    'Reference' => $purchaseOrder->reference,
-                    'DeliveryInstructions' => $purchaseOrder->delivery_instructions,
-                ]);
-
-                XeroPurchaseOrder::create([
-                    'xero_id' => $xeroPurchaseOrder['body']['PurchaseOrders'][0]['PurchaseOrderID'],
-                    'xero_type' => $xeroPurchaseOrder['body']['PurchaseOrders'][0]['Type'],
-                    'number' => $xeroPurchaseOrder['body']['PurchaseOrders'][0]['PurchaseOrderNumber'],
-                    'reference' => $xeroPurchaseOrder['body']['PurchaseOrders'][0]['Reference'],
-                    'purchase_order_id' => $purchaseOrder->id,
-                    'status' => $xeroPurchaseOrder['body']['PurchaseOrders'][0]['Status'],
-                ]);
-            } catch (Exception $e) {
-                //
-            }
+        if (! XeroDocumentPush::appliesTo('xero_purchase_orders')) {
+            return;
         }
+
+        $xeroPurchaseOrder = XeroDocumentPush::pushPurchaseOrder($purchaseOrder);
+
+        XeroPurchaseOrder::create([
+            'xero_id' => $xeroPurchaseOrder['PurchaseOrderID'],
+            'xero_type' => $xeroPurchaseOrder['Type'] ?? null,
+            'number' => $xeroPurchaseOrder['PurchaseOrderNumber'] ?? null,
+            'reference' => $xeroPurchaseOrder['Reference'] ?? null,
+            'purchase_order_id' => $purchaseOrder->id,
+            'status' => $xeroPurchaseOrder['Status'] ?? null,
+        ]);
     }
 
     /**

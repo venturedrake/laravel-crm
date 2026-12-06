@@ -6,6 +6,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use VentureDrake\LaravelCrm\Http\Controllers\Concerns\ServesPdfDocuments;
@@ -104,19 +105,23 @@ class PurchaseOrderController extends Controller
      */
     public function store(StorePurchaseOrderRequest $request)
     {
-        if ($request->person_name && ! $request->person_id) {
-            $person = $this->personService->createFromRelated($request);
-        } elseif ($request->person_id) {
-            $person = Person::find($request->person_id);
-        }
+        // One transaction, so a purchase order Xero refuses leaves no
+        // contact behind that was made for it here.
+        DB::transaction(function () use ($request) {
+            if ($request->person_name && ! $request->person_id) {
+                $person = $this->personService->createFromRelated($request);
+            } elseif ($request->person_id) {
+                $person = Person::find($request->person_id);
+            }
 
-        if ($request->organization_name && ! $request->organization_id) {
-            $organization = $this->organizationService->createFromRelated($request);
-        } elseif ($request->organization_id) {
-            $organization = Organization::find($request->organization_id);
-        }
+            if ($request->organization_name && ! $request->organization_id) {
+                $organization = $this->organizationService->createFromRelated($request);
+            } elseif ($request->organization_id) {
+                $organization = Organization::find($request->organization_id);
+            }
 
-        $this->purchaseOrderService->create($request, $person ?? null, $organization ?? null);
+            $this->purchaseOrderService->create($request, $person ?? null, $organization ?? null);
+        });
 
         flash()->success(ucfirst(trans('laravel-crm::lang.purchase_order_created')));
 
@@ -155,7 +160,9 @@ class PurchaseOrderController extends Controller
             $purchaseOrderRequest = Request::create(url(route('laravel-crm.purchase-orders.create')), 'POST', $purchaseOrder);
 
             if ($organization = Organization::find($purchaseOrderRequest->organization_id)) {
-                $this->purchaseOrderService->create($purchaseOrderRequest, $person ?? null, $organization ?? null);
+                // One transaction per purchase order: each is saved only
+                // if Xero accepts it, and the first one refused stops the run.
+                DB::transaction(fn () => $this->purchaseOrderService->create($purchaseOrderRequest, $person ?? null, $organization));
             }
 
             sleep(1);

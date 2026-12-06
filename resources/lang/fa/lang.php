@@ -985,4 +985,12 @@ return [
     'feature_comment_posted_intro_owner' => 'یک نظر جدید در ویژگی شما ثبت شده است.',
     'feature_comment_posted_intro_admin' => 'یک نظر جدید در یک ویژگی ثبت شده است.',
     'view_feature' => 'مشاهده ویژگی',
+
+    // Pushing a new invoice or purchase order to Xero
+    'xero_push_not_saved' => ':document ذخیره نشد. :reason',
+    'xero_push_saved_warning' => ':document ذخیره شد، اما به Xero ارسال نشد. :reason',
+    'xero_push_rejected' => 'Xero آن را رد کرد: :reason',
+    'xero_push_failed' => 'هنگام ارسال به Xero مشکلی پیش آمد. اتصال Xero را بررسی کنید.',
+    'xero_organization_missing' => 'Xero برای :document به یک مخاطب نیاز دارد. سازمانی را انتخاب کنید که به یک مخاطب Xero پیوند داده شده باشد.',
+    'xero_contact_missing' => ':name به یک مخاطب Xero پیوند داده نشده است. ابتدا همگام‌سازی مخاطبان Xero را اجرا کنید یا آن را پیوند دهید.',
 ];

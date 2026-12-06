@@ -2,10 +2,9 @@
 
 namespace VentureDrake\LaravelCrm\Services;
 
-use Carbon\Carbon;
-use Dcblogdev\Xero\Facades\Xero;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use VentureDrake\LaravelCrm\Exceptions\XeroPushFailed;
 use VentureDrake\LaravelCrm\Models\Invoice;
 use VentureDrake\LaravelCrm\Models\InvoiceLine;
 use VentureDrake\LaravelCrm\Models\OrderProduct;
@@ -19,8 +18,7 @@ use VentureDrake\LaravelCrm\Support\LineAmount;
 use VentureDrake\LaravelCrm\Support\Money;
 use VentureDrake\LaravelCrm\Support\PdfTemplateRegistry;
 use VentureDrake\LaravelCrm\Support\Quantity;
-use VentureDrake\LaravelCrm\Support\XeroIntegration;
-use VentureDrake\LaravelCrm\Support\XeroLineItem;
+use VentureDrake\LaravelCrm\Support\XeroDocumentPush;
 use VentureDrake\LaravelCrm\Traits\ResolvesProductVariation;
 
 class InvoiceService
@@ -112,10 +110,8 @@ class InvoiceService
 
             $this->syncTotals($invoice);
 
-            // After the commit, so a save that rolls back - including one
-            // wrapped by the form around custom fields - never leaves a
-            // invoice in Xero with nothing behind it in the CRM.
-            DB::afterCommit(fn () => $this->pushToXero($invoice));
+            // Last, once the invoice is complete: see pushToXero().
+            $this->pushToXero($invoice);
 
             return $invoice;
         });
@@ -260,51 +256,39 @@ class InvoiceService
     }
 
     /**
-     * Push a newly created invoice to Xero, when it is connected.
+     * Push a newly created invoice to Xero, inside the save transaction.
+     *
+     * It used to run after the commit, so a save that rolled back never left
+     * an invoice in Xero. But Xero rejecting the invoice then surfaced after
+     * the CRM had saved it: the form reported a failure for a saved invoice,
+     * and saving again made a duplicate. Now the push is the last step of
+     * the save, so the invoice is saved only if Xero accepts it - XeroPushFailed
+     * rolls back this transaction and any the caller wrapped round it (the
+     * form's, with the new contact and custom fields).
+     *
+     * Only when Xero is connected and the `xero_invoices` setting is not
+     * switched off.
+     *
+     * @throws XeroPushFailed
      */
     protected function pushToXero(Invoice $invoice): void
     {
-        if (XeroIntegration::connected()) {
-            $lineItems = [];
-
-            foreach ($invoice->invoiceLines as $line) {
-                $lineItems[] = [
-                    'Description' => XeroLineItem::description($line),
-                    'Quantity' => $line->quantity,
-                    'UnitAmount' => $line->price / 100,
-                    'TaxType' => 'OUTPUT',
-                    /* 'TaxAmount' => ($line->tax_total->value / 100), */
-                    // 'LineAmount' => null,
-                    'ItemCode' => XeroLineItem::itemCode($line),
-                    'AccountCode' => $line->product->sales_account ?? 200,
-                ];
-            }
-
-            try {
-                $xeroInvoice = Xero::invoices()->store([
-                    'Type' => 'ACCREC',
-                    'Status' => 'AUTHORISED',
-                    'Contact' => [
-                        'ContactID' => $invoice->organization->xeroContact->contact_id,
-                    ],
-                    'LineItems' => $lineItems ?? [],
-                    'Date' => ($invoice->issue_date) ? $invoice->issue_date->format('Y-m-d') : Carbon::now()->format('Y-m-d'),
-                    'DueDate' => ($invoice->due_date) ? $invoice->due_date->format('Y-m-d') : Carbon::now()->addDays(30)->format('Y-m-d'),
-                    'Reference' => $invoice->reference,
-                ]);
-
-                XeroInvoice::create([
-                    'xero_id' => $xeroInvoice['InvoiceID'],
-                    'xero_type' => $xeroInvoice['Type'],
-                    'number' => $xeroInvoice['InvoiceNumber'],
-                    'reference' => $xeroInvoice['Reference'],
-                    'invoice_id' => $invoice->id,
-                    'status' => $xeroInvoice['Status'],
-                ]);
-            } catch (Exception $e) {
-                //
-            }
+        if (! XeroDocumentPush::appliesTo('xero_invoices')) {
+            return;
         }
+
+        $xeroInvoice = XeroDocumentPush::pushInvoice($invoice);
+
+        // A failure here is the CRM's, not Xero's, and rolls the save back
+        // like any other.
+        XeroInvoice::create([
+            'xero_id' => $xeroInvoice['InvoiceID'],
+            'xero_type' => $xeroInvoice['Type'] ?? null,
+            'number' => $xeroInvoice['InvoiceNumber'] ?? null,
+            'reference' => $xeroInvoice['Reference'] ?? null,
+            'invoice_id' => $invoice->id,
+            'status' => $xeroInvoice['Status'] ?? null,
+        ]);
     }
 
     /**

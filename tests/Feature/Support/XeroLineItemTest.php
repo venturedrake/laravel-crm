@@ -60,7 +60,7 @@ test('InvoiceService sends the variation item code and name to Xero', function (
     XeroItem::create(['code' => 'WID-L']);
 
     $organization = Organization::create(['name' => 'Acme']);
-    XeroContact::create(['organization_id' => $organization->id]);
+    XeroContact::create(['organization_id' => $organization->id, 'contact_id' => 'xero-contact-1']);
 
     $xero = new class
     {

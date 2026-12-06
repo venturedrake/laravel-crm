@@ -1051,6 +1051,8 @@ class TestSchema
             $table->unsignedBigInteger('team_id')->nullable();
             $table->unsignedBigInteger('organization_id')->nullable();
             $table->string('xero_id')->nullable();
+            // Xero's ContactID, which an invoice or purchase order is sent to.
+            $table->string('contact_id')->nullable();
             $table->string('name')->nullable();
             $table->string('status')->nullable();
             $table->datetime('xero_updated_at')->nullable();
