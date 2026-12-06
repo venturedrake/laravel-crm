@@ -1066,9 +1066,30 @@ class TestSchema
             $table->unsignedBigInteger('team_id')->nullable();
             $table->unsignedBigInteger('product_id')->nullable();
             $table->string('xero_id')->nullable();
+            $table->string('item_id')->nullable();
             $table->string('code')->nullable();
             $table->string('name')->nullable();
+            $table->boolean('inventory_tracked')->default(false);
+            $table->boolean('is_purchased')->default(false);
+            $table->integer('purchase_price')->nullable();
+            $table->string('purchase_description')->nullable();
+            $table->boolean('is_sold')->default(false);
+            $table->integer('sell_price')->nullable();
             $table->datetime('xero_updated_at')->nullable();
+            $table->timestamps();
+            $table->softDeletes();
+        });
+
+        Schema::create($prefix.'xero_people', function (Blueprint $table) {
+            $table->bigIncrements('id');
+            $table->string('external_id')->nullable();
+            $table->unsignedBigInteger('team_id')->nullable();
+            $table->unsignedBigInteger('person_id')->nullable();
+            $table->string('contact_id')->nullable();
+            $table->string('first_name')->nullable();
+            $table->string('last_name')->nullable();
+            $table->string('email')->nullable();
+            $table->boolean('is_primary')->default(false);
             $table->timestamps();
             $table->softDeletes();
         });

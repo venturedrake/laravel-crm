@@ -1218,14 +1218,22 @@ class LaravelCrmServiceProvider extends ServiceProvider
                     $schedule->command('xero:keep-alive')
                         ->name('laravelCrmXeroKeepAlive')
                         ->everyFiveMinutes();
+                    // Products run five minutes after contacts so the two
+                    // syncs never start together. The 60-minute lock lets a
+                    // crashed run's lock expire within the hour rather than
+                    // the default 24 hours.
                     $schedule->command('laravelcrm:xero contacts')
                         ->name('laravelCrmXeroContacts')
                         ->everyTenMinutes()
-                        ->withoutOverlapping();
+                        ->withoutOverlapping(60)
+                        ->onOneServer()
+                        ->runInBackground();
                     $schedule->command('laravelcrm:xero products')
                         ->name('laravelCrmXeroProducts')
-                        ->everyTenMinutes()
-                        ->withoutOverlapping();
+                        ->cron('5-59/10 * * * *')
+                        ->withoutOverlapping(60)
+                        ->onOneServer()
+                        ->runInBackground();
                 }
             });
         }
