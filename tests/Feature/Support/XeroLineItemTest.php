@@ -37,16 +37,37 @@ test('the parent item code is sent when Xero has no item for the variation code'
     expect(XeroLineItem::itemCode(invoiceLineFor($this->product, $this->variation->id)))->toBe('XERO-WID');
 });
 
-test('the product code is sent when the product has no Xero item', function () {
-    expect(XeroLineItem::itemCode(invoiceLineFor($this->product, $this->variation->id)))->toBe('WID');
-    expect(XeroLineItem::itemCode(invoiceLineFor($this->product)))->toBe('WID');
+test('no code is sent when the product has no Xero item', function () {
+    // The product's own code is not one Xero knows: sending it had Xero
+    // reject the whole invoice (INV-2316, ADM-179).
+    expect(XeroLineItem::itemCode(invoiceLineFor($this->product, $this->variation->id)))->toBeNull();
+    expect(XeroLineItem::itemCode(invoiceLineFor($this->product)))->toBeNull();
+});
+
+test('the Xero item code is sent for a product that has one', function () {
+    XeroItem::create(['product_id' => $this->product->id, 'code' => 'XERO-WID']);
+
+    expect(XeroLineItem::itemCode(invoiceLineFor($this->product)))->toBe('XERO-WID');
+});
+
+test('a Xero item with an empty code sends no code', function () {
+    XeroItem::create(['product_id' => $this->product->id, 'code' => '']);
+
+    expect(XeroLineItem::itemCode(invoiceLineFor($this->product)))->toBeNull();
 });
 
 test('a variation without a code uses the parent item', function () {
     $plain = $this->product->productVariations()->create(['name' => 'Small']);
+    XeroItem::create(['product_id' => $this->product->id, 'code' => 'XERO-WID']);
     XeroItem::create(['code' => '']);
 
-    expect(XeroLineItem::itemCode(invoiceLineFor($this->product, $plain->id)))->toBe('WID');
+    expect(XeroLineItem::itemCode(invoiceLineFor($this->product, $plain->id)))->toBe('XERO-WID');
+});
+
+test('a variation without a code, on a product with no Xero item, sends no code', function () {
+    $plain = $this->product->productVariations()->create(['name' => 'Small']);
+
+    expect(XeroLineItem::itemCode(invoiceLineFor($this->product, $plain->id)))->toBeNull();
 });
 
 test('the description carries the variation name', function () {

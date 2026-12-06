@@ -451,6 +451,22 @@ test('an invoice from an order that Xero rejects leaves the order line uninvoice
         ->and($before['quantity'])->toEqual(4);
 });
 
+test('a line whose product has no Xero item is sent without an item code', function () {
+    createInvoice($this->linked, [xeroLine($this->adminFee), xeroLine($this->widget)]);
+
+    $lineItems = $this->xero->calls[0][1]['LineItems'];
+
+    expect($lineItems[0])->not->toHaveKey('ItemCode')
+        ->and($lineItems[0]['Description'])->toBe('Admin fee')
+        ->and($lineItems[1]['ItemCode'])->toBe('XERO-WID');
+});
+
+test('a purchase order line whose product has no Xero item is sent without an item code', function () {
+    createPurchaseOrder($this->linked, [xeroLine($this->adminFee)]);
+
+    expect($this->xero->calls[0][2]['LineItems'][0])->not->toHaveKey('ItemCode');
+});
+
 /*
  * Purchase orders
  */
