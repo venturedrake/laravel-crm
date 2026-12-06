@@ -21,6 +21,7 @@ use VentureDrake\LaravelCrm\Support\PdfContactDetails;
 use VentureDrake\LaravelCrm\Support\PdfLogo;
 use VentureDrake\LaravelCrm\Support\PdfTemplateRegistry;
 use VentureDrake\LaravelCrm\Support\PortalLink;
+use VentureDrake\LaravelCrm\Support\XeroInvoiceDocument;
 
 class InvoiceSend extends Component
 {
@@ -120,24 +121,34 @@ class InvoiceSend extends Component
 
         File::ensureDirectoryExists(storage_path('app/'.$pdfLocation));
 
-        $this->pdf = 'app/'.$pdfLocation.'invoice-'.strtolower($this->invoice->invoice_id).'.pdf';
+        // Named like InvoiceController::pdfFilename(): Xero's number when the
+        // invoice is in Xero. A Xero number can carry any prefix, "/" included,
+        // so it is cut down to characters that are safe in a path.
+        $number = preg_replace('/[^a-z0-9._-]+/', '-', strtolower($this->invoice->xeroInvoice->number ?? $this->invoice->invoice_id));
+        $this->pdf = 'app/'.$pdfLocation.'invoice-'.$number.'.pdf';
 
-        Pdf::setOption([
-            'fontDir' => public_path('vendor/laravel-crm/fonts'),
-        ])
-            ->loadView(PdfTemplateRegistry::viewForModel('invoice', $this->invoice), [
-                'invoice' => $this->invoice,
-                'dateFormat' => app('laravel-crm.settings')->get('date_format', config('laravel-crm.date_format')),
-                'taxName' => app('laravel-crm.settings')->get('tax_name', 'Tax'),
-                'contactDetails' => PdfContactDetails::for('invoice'),
-                'paymentInstructions' => app('laravel-crm.settings')->get('invoice_payment_instructions', null),
-                'email' => $email ?? null,
-                'phone' => $phone ?? null,
-                'address' => $address ?? null,
-                'organization_address' => $organization_address ?? null,
-                'fromName' => app('laravel-crm.settings')->get('organization_name', null),
-                'logo' => PdfLogo::fromSettings(),
-            ])->save(storage_path($this->pdf));
+        // An invoice in Xero goes out as Xero's own PDF; the CRM's is the
+        // fallback when Xero is not connected or does not hand it over.
+        if ($xeroPdf = XeroInvoiceDocument::pdf($this->invoice)) {
+            File::put(storage_path($this->pdf), $xeroPdf);
+        } else {
+            Pdf::setOption([
+                'fontDir' => public_path('vendor/laravel-crm/fonts'),
+            ])
+                ->loadView(PdfTemplateRegistry::viewForModel('invoice', $this->invoice), [
+                    'invoice' => $this->invoice,
+                    'dateFormat' => app('laravel-crm.settings')->get('date_format', config('laravel-crm.date_format')),
+                    'taxName' => app('laravel-crm.settings')->get('tax_name', 'Tax'),
+                    'contactDetails' => PdfContactDetails::for('invoice'),
+                    'paymentInstructions' => app('laravel-crm.settings')->get('invoice_payment_instructions', null),
+                    'email' => $email ?? null,
+                    'phone' => $phone ?? null,
+                    'address' => $address ?? null,
+                    'organization_address' => $organization_address ?? null,
+                    'fromName' => app('laravel-crm.settings')->get('organization_name', null),
+                    'logo' => PdfLogo::fromSettings(),
+                ])->save(storage_path($this->pdf));
+        }
 
         // A refused connection or a rejected address surfaces here. Keep the
         // drawer open with what was typed rather than letting it become a 500.
@@ -179,7 +190,8 @@ class InvoiceSend extends Component
 
     public function generateUrl()
     {
-        $this->signedUrl = PortalLink::for($this->invoice);
+        // Xero's online invoice link for an invoice in Xero, else the portal's.
+        $this->signedUrl = XeroInvoiceDocument::onlineUrl($this->invoice) ?? PortalLink::for($this->invoice);
     }
 
     private function resetFields()

@@ -13,6 +13,7 @@
             'id' => $id,
             'title' => $title,
             'canMarkSent' => $canMarkSent,
+            'xero' => $xero,
         ],
     ]);
 

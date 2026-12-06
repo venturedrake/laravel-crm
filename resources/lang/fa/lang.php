@@ -993,4 +993,5 @@ return [
     'xero_push_failed' => 'هنگام ارسال به Xero مشکلی پیش آمد. اتصال Xero را بررسی کنید.',
     'xero_organization_missing' => 'Xero برای :document به یک مخاطب نیاز دارد. سازمانی را انتخاب کنید که به یک مخاطب Xero پیوند داده شده باشد.',
     'xero_contact_missing' => ':name به یک مخاطب Xero پیوند داده نشده است. ابتدا همگام‌سازی مخاطبان Xero را اجرا کنید یا آن را پیوند دهید.',
+    'xero_online_invoice_link_hint' => 'این پیوند آنلاین فاکتور در Xero است.',
 ];

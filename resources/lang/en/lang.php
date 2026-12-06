@@ -1141,4 +1141,5 @@ return [
     'xero_push_failed' => 'something went wrong sending it to Xero. Check the Xero connection.',
     'xero_organization_missing' => 'Xero needs a contact for the :document. Choose an organization linked to a Xero contact.',
     'xero_contact_missing' => ':name isn\'t linked to a Xero contact. Run the Xero contact sync or link it first.',
+    'xero_online_invoice_link_hint' => 'This is the invoice\'s online link in Xero.',
 ];

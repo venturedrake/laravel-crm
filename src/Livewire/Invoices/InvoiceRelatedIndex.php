@@ -65,8 +65,9 @@ class InvoiceRelatedIndex extends Component
     #[Computed]
     public function invoices(): Collection
     {
-        // organization/person back the preview button's `$invoice->title`.
-        return $this->model->invoices()->with(['organization', 'person'])->latest()->get();
+        // organization/person back the preview button's `$invoice->title`;
+        // xeroInvoice the get-link button's Xero check.
+        return $this->model->invoices()->with(['organization', 'person', 'xeroInvoice'])->latest()->get();
     }
 
     public function delete($id): void

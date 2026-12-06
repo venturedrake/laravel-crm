@@ -189,6 +189,7 @@ class Invoice extends Model
      */
     public function xeroInvoice()
     {
-        return $this->hasOne(XeroInvoice::class);
+        // Key named so a subclass of Invoice does not derive its own.
+        return $this->hasOne(XeroInvoice::class, 'invoice_id');
     }
 }

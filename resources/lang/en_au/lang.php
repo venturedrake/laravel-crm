@@ -41,4 +41,5 @@ return [
     // Deliveries: config laravel-crm.deliveries.delivery_expected_label picks one
     'delivery_expected' => 'delivery expected',
     'delivery_date' => 'delivery date',
+    'xero_online_invoice_link_hint' => 'This is the invoice\'s online link in Xero.',
 ];

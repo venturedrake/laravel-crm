@@ -7,6 +7,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\Component;
+use VentureDrake\LaravelCrm\Models\Invoice;
 use VentureDrake\LaravelCrm\Support\PortalLink;
 
 /**
@@ -35,6 +36,14 @@ class GetLinkButton extends Component
     public bool $canMarkSent;
 
     /**
+     * Whether the invoice is in Xero, so the modal should ask Xero for its
+     * online invoice link when it opens. Only a hint: GetLink re-resolves the
+     * record and the link itself. Asking Xero here would cost one API call per
+     * index row.
+     */
+    public bool $xero;
+
+    /**
      * Create a new component instance.
      */
     public function __construct(public Model $model)
@@ -43,6 +52,7 @@ class GetLinkButton extends Component
         $this->type = PortalLink::type($model);
         $this->id = $model->external_id;
         $this->title = $model->title ?? null;
+        $this->xero = $model instanceof Invoice && $model->xeroInvoice;
 
         // Hidden once the record is already sent — re-ticking it is a no-op,
         // and quotes have no `sent` column at all.

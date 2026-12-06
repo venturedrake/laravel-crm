@@ -22,6 +22,7 @@ use VentureDrake\LaravelCrm\Services\SettingService;
 use VentureDrake\LaravelCrm\Support\PdfContactDetails;
 use VentureDrake\LaravelCrm\Support\PdfLogo;
 use VentureDrake\LaravelCrm\Support\PdfTemplateRegistry;
+use VentureDrake\LaravelCrm\Support\XeroInvoiceDocument;
 
 class InvoiceController extends Controller
 {
@@ -258,7 +259,7 @@ class InvoiceController extends Controller
 
     public function download(Invoice $invoice)
     {
-        return $this->pdfResponse($this->buildPdf($invoice)->output(), $this->pdfFilename($invoice));
+        return $this->pdfResponse($this->pdfOutput($invoice), $this->pdfFilename($invoice));
     }
 
     /**
@@ -268,10 +269,19 @@ class InvoiceController extends Controller
     public function preview(Invoice $invoice)
     {
         return $this->pdfResponse(
-            $this->buildPdf($invoice)->output(),
+            $this->pdfOutput($invoice),
             $this->pdfFilename($invoice),
             HeaderUtils::DISPOSITION_INLINE
         );
+    }
+
+    /**
+     * The invoice's PDF bytes: Xero's own document when the invoice is in
+     * Xero and Xero hands it over, otherwise the CRM's.
+     */
+    protected function pdfOutput(Invoice $invoice): string
+    {
+        return XeroInvoiceDocument::pdf($invoice) ?? $this->buildPdf($invoice)->output();
     }
 
     /**

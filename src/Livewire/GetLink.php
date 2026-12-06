@@ -7,7 +7,9 @@ use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Livewire\Attributes\On;
 use Livewire\Component;
 use Mary\Traits\Toast;
+use VentureDrake\LaravelCrm\Models\Invoice;
 use VentureDrake\LaravelCrm\Support\PortalLink;
+use VentureDrake\LaravelCrm\Support\XeroInvoiceDocument;
 
 /**
  * The "get link" modal.
@@ -41,6 +43,11 @@ class GetLink extends Component
     public bool $markAsSent = false;
 
     /**
+     * Whether $url is Xero's online invoice link rather than the CRM portal's.
+     */
+    public bool $xeroLink = false;
+
+    /**
      * Open the modal for the record the button was rendered against.
      *
      * The payload is everything the button already resolved server-side —
@@ -56,6 +63,15 @@ class GetLink extends Component
         $this->id = $payload['id'] ?? '';
         $this->title = $payload['title'] ?? null;
         $this->canMarkSent = (bool) ($payload['canMarkSent'] ?? false);
+        $this->xeroLink = false;
+
+        // An invoice in Xero gets Xero's online invoice link, asked for here
+        // rather than when the button rendered so an index page does not call
+        // Xero once per row. The flag came from the browser, so the record is
+        // re-resolved and authorized before anything is fetched for it.
+        if (! empty($payload['xero'])) {
+            $this->useXeroLink();
+        }
 
         // Pre-ticked, matching the accounting packages this mirrors: someone
         // copying the customer's link is almost always about to send it.
@@ -92,6 +108,26 @@ class GetLink extends Component
     public function render()
     {
         return view('laravel-crm::livewire.get-link');
+    }
+
+    /**
+     * Swap the portal URL for Xero's online invoice link, when Xero has one.
+     * Otherwise the portal URL from the payload stays.
+     */
+    private function useXeroLink(): void
+    {
+        $record = $this->record();
+
+        if (! $record instanceof Invoice) {
+            return;
+        }
+
+        $this->authorize('view', $record);
+
+        if ($url = XeroInvoiceDocument::onlineUrl($record)) {
+            $this->url = $url;
+            $this->xeroLink = true;
+        }
     }
 
     /**

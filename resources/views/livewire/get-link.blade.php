@@ -13,7 +13,12 @@
     <x-mary-modal wire:model="show" title="{{ ucfirst(__('laravel-crm::lang.get_link')) }}" :subtitle="$title">
         <p class="mb-4 text-sm">
             {{ __('laravel-crm::lang.get_link_hint', ['record' => $recordLabel]) }}
-            {{ __('laravel-crm::lang.link_expires_days', ['days' => \VentureDrake\LaravelCrm\Support\PortalLink::DAYS]) }}
+            {{-- Xero's online invoice link does not expire. --}}
+            @if($xeroLink)
+                {{ __('laravel-crm::lang.xero_online_invoice_link_hint') }}
+            @else
+                {{ __('laravel-crm::lang.link_expires_days', ['days' => \VentureDrake\LaravelCrm\Support\PortalLink::DAYS]) }}
+            @endif
         </p>
 
         {{-- copied is Alpine-local rather than a Livewire property: the
