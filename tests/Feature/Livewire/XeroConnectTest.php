@@ -109,6 +109,47 @@ it('saves the settings toggles', function () {
         ->and(Setting::where('name', 'xero_invoices')->value('value'))->toBe('0');
 });
 
+/*
+ * "Connect to Xero" did nothing when clicked. MaryUI's button adds
+ * `wire:navigate` to every internal `link`, so Livewire loaded the connect
+ * route with fetch(). That route redirects to Xero's OAuth login on another
+ * domain, and fetch() can't follow a cross-origin redirect without CORS
+ * headers, so the request failed and the browser never left the page. Both
+ * buttons must be plain links that do a full page load.
+ */
+function xeroLinkTag(string $html, string $url): string
+{
+    $matched = preg_match('/<a\s[^>]*href="'.preg_quote($url, '/').'"[^>]*>/', $html, $matches);
+
+    expect($matched)->toBe(1, "No <a> tag links to {$url}");
+
+    return $matches[0];
+}
+
+it('renders Connect to Xero as a full page load, not wire:navigate', function () {
+    $url = route('laravel-crm.integrations.xero.connect');
+
+    $html = $this->get(route('laravel-crm.integrations.xero'))
+        ->assertOk()
+        ->assertSee($url, false)
+        ->getContent();
+
+    expect(xeroLinkTag($html, $url))->not->toContain('wire:navigate');
+});
+
+it('renders Disconnect Xero as a full page load, not wire:navigate', function () {
+    connectedXeroForSettings();
+
+    $url = route('laravel-crm.integrations.xero.disconnect');
+
+    $html = $this->get(route('laravel-crm.integrations.xero'))
+        ->assertOk()
+        ->assertSee($url, false)
+        ->getContent();
+
+    expect(xeroLinkTag($html, $url))->not->toContain('wire:navigate');
+});
+
 it('still shows the ClickSend tab alongside Xero', function () {
     $this->get(route('laravel-crm.integrations.xero'))
         ->assertOk()
