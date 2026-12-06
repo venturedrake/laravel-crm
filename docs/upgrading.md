@@ -188,8 +188,15 @@ composer update venturedrake/laravel-crm
 php artisan laravelcrm:update
 ```
 
-This patch adds no migrations or assets. The Artisan command advances the `db_version` marker to
-2.7.6.
+This patch adds no migrations. The Artisan command advances the `db_version` marker to 2.7.6.
+
+### Assets rebuilt
+
+The fix for the Xero icon in index tables adds CSS classes, so this release ships a new
+`app-*.css` build and `manifest.json`. The composer hook (`laravelcrm:upgrade`) republishes them,
+and `laravelcrm:update` runs it too. If your deploy skips the composer hook, republish the assets
+with `php artisan laravelcrm:upgrade`. **Until you do, the Xero icon in index tables still shrinks
+to a dot or disappears.**
 
 ### Invoices and purchase orders are saved only if Xero accepts them
 
@@ -273,6 +280,47 @@ Xero was last connected. If you disconnected and reconnected, replace the subque
 you first connected. Check each result in Xero before you delete or re-create it: the user may
 already have saved it again, as a duplicate.
 
+### Invoices in Xero use Xero's PDF and online link
+
+For an invoice that is in Xero (it has a `crm_xero_invoices` row) while Xero is connected:
+
+- **Preview and download** show the PDF Xero renders, not the CRM's PDF template.
+- **Send** attaches Xero's PDF, and the link in the email is Xero's online invoice link.
+- **Get link** gives Xero's online invoice link instead of the CRM portal link.
+
+When Xero is not connected, or the call to Xero fails, each of these falls back to the CRM PDF
+and the portal link, as before, and the failure is reported to your exception handler. Invoices
+that are not in Xero are not affected.
+
+Xero has an online invoice link only for an invoice that is **AUTHORISED or PAID**. For a draft or
+submitted invoice, Get link and Send keep using the portal link. Xero's link does not expire, so
+the Get link modal says so instead of showing the portal link's expiry. The link is cached for 7
+days, so opening Get link again does not call Xero. The PDF is not cached, because it changes as
+payments come in.
+
+### Xero sync fetches only what changed
+
+`php artisan laravelcrm:xero contacts` and `laravelcrm:xero products` now ask Xero only for
+records that changed since the start of the last run that succeeded. That time is stored in the
+`xero_contacts_synced_at` and `xero_products_synced_at` settings, and the command subtracts 5
+minutes from it to cover clock drift. Contacts are fetched a page at a time, and a row is written
+only when a value differs. To fetch everything again, run the command with `--full`.
+
+**The first run after the upgrade has no stored time, so it fetches everything**, as earlier
+releases did on every run. Later runs fetch only what changed.
+
+The scheduled syncs changed too:
+
+- Both use `withoutOverlapping(60)`, so a crashed run's lock expires within an hour rather than
+  24 hours.
+- Both use `onOneServer()` and `runInBackground()`.
+- Contacts still run every ten minutes. Products now run 5 minutes after contacts
+  (`5-59/10 * * * *`), so the two never start together.
+
+**`onOneServer()` needs a default cache store that supports atomic locks:** `redis`, `memcached`,
+`database`, `dynamodb`, or `file` on a single server. Laravel needs the same store for
+`withoutOverlapping()`. With the `array` store, the lock does not last beyond one process.
+
 ### Views to re-publish
 
 If you have published views into `resources/views/vendor/laravel-crm`, this release changes these:
@@ -281,10 +329,13 @@ If you have published views into `resources/views/vendor/laravel-crm`, this rele
 |---|---|
 | `livewire/invoices/invoice-create.blade.php`, `livewire/purchase-orders/purchase-order-create.blade.php` | The reason Xero rejected the document. Nothing is saved either way, but an old copy shows no message, so the Save button seems to do nothing |
 | `livewire/settings/integrations/xero/xero-connect.blade.php` | The "Create Purchase Orders" toggle. Purchase orders are still pushed, since an unsaved setting counts as on |
+| `livewire/get-link.blade.php`, `components/get-link-button.blade.php` | Xero's online invoice link. Get link keeps giving the portal link for invoices in Xero |
+| `livewire/invoices/invoice-index.blade.php`, `livewire/invoices/invoice-related-index.blade.php`, `livewire/invoices/invoice-show.blade.php`, `livewire/purchase-orders/purchase-order-index.blade.php`, `livewire/purchase-orders/purchase-order-related-index.blade.php`, `livewire/purchase-orders/purchase-order-show.blade.php`, `livewire/organizations/organization-index.blade.php`, `livewire/organizations/organization-show.blade.php`, `livewire/products/product-index.blade.php`, `livewire/products/product-show.blade.php` | The `<x-crm-xero-icon>` component. An old copy keeps the raw `<img>`, so the Xero icon still shrinks to a dot or disappears |
 
 If you publish lang files, six keys were added to `en` and `fa`: `xero_push_not_saved`,
 `xero_push_saved_warning`, `xero_push_rejected`, `xero_push_failed`, `xero_organization_missing`
-and `xero_contact_missing`.
+and `xero_contact_missing`. One more, `xero_online_invoice_link_hint`, was added to `en`, `en_au`,
+`en_gb` and `fa`.
 
 If you upgrade from an earlier version, also follow the 2.7.5 notes.
 
