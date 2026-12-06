@@ -158,6 +158,15 @@
 
             {{-- Activates the menu item when a route matches the `link` property --}}
             <x-mary-menu activate-by-route class="w-full bg-base-100 rounded-none pt-3">
+                @php
+                    // Separators must use the same module + permission rule as the items they
+                    // divide, or a group whose items are all hidden leaves two separators in a row.
+                    $crmNavUser = auth()->user();
+                    $crmNavShows = fn (?string $module, string $ability) =>
+                        ($module === null || \VentureDrake\LaravelCrm\Support\Modules::enabled($module))
+                        && (bool) $crmNavUser?->can($ability);
+                @endphp
+
                 <x-mary-menu-item title="{{ ucfirst(__('laravel-crm::lang.dashboard')) }}" icon="bxs.dashboard" link="{{ url(route('laravel-crm.dashboard')) }}" />
 
                 <hr class="my-2 border-t-[length:var(--border)] border-base-content/10">
@@ -188,7 +197,9 @@
                     <x-mary-menu-item title="{{ ucfirst(__('laravel-crm::lang.activity')) }}" icon="fas.timeline" link="{{ url(route('laravel-crm.activities.index')) }}" />
                 @endcanany
 
-                <hr class="my-2 border-t-[length:var(--border)] border-base-content/10">
+                @if ($crmNavShows(null, 'view crm tasks') || $crmNavShows('chat', 'view crm chat') || $crmNavShows('email-marketing', 'view crm email-campaigns') || $crmNavShows('sms-marketing', 'view crm sms-campaigns') || $crmNavShows(null, 'view crm activities') || $crmNavShows(null, 'view crm notes'))
+                    <hr class="my-2 border-t-[length:var(--border)] border-base-content/10">
+                @endif
 
                 @hasleadsenabled
                     @can('view crm leads')
@@ -208,7 +219,9 @@
                     @endcan
                 @endhasquotesenabled
 
-                <hr class="my-2 border-t-[length:var(--border)] border-base-content/10">
+                @if ($crmNavShows('leads', 'view crm leads') || $crmNavShows('deals', 'view crm deals') || $crmNavShows('quotes', 'view crm quotes'))
+                    <hr class="my-2 border-t-[length:var(--border)] border-base-content/10">
+                @endif
 
                 @hasordersenabled
                     @can('view crm orders')
@@ -234,7 +247,9 @@
                     @endcan
                 @endhaspurchaseordersenabled
 
-                <hr class="my-2 border-t-[length:var(--border)] border-base-content/10">
+                @if ($crmNavShows('orders', 'view crm orders') || $crmNavShows('invoices', 'view crm invoices') || $crmNavShows('deliveries', 'view crm deliveries') || $crmNavShows('purchase-orders', 'view crm purchase orders'))
+                    <hr class="my-2 border-t-[length:var(--border)] border-base-content/10">
+                @endif
 
                 @can('view crm people')
                     <x-mary-menu-item title="{{ ucfirst(__('laravel-crm::lang.people')) }}" icon="fas.user-circle" link="{{ url(route('laravel-crm.people.index')) }}" />
@@ -254,7 +269,9 @@
                     @endcan
                 @endhasteamsenabled
                 
-                <hr class="my-2 border-t-[length:var(--border)] border-base-content/10">
+                @if ($crmNavShows(null, 'view crm people') || $crmNavShows(null, 'view crm organizations') || $crmNavShows(null, 'view crm users') || $crmNavShows('teams', 'view crm teams'))
+                    <hr class="my-2 border-t-[length:var(--border)] border-base-content/10">
+                @endif
                 @hasfeaturesenabled
                     @can('view crm features')
                     <x-mary-menu-item title="{{ ucfirst(__('laravel-crm::lang.features')) }}" icon="fas.lightbulb" link="{{ url(route('laravel-crm.features.index')) }}" />
@@ -267,16 +284,18 @@
                     @endcan
                 @endhasmonitoringenabled
                 
-                @canany(['view crm features', 'view crm monitors'])
+                @if ($crmNavShows('features', 'view crm features') || $crmNavShows('monitoring', 'view crm monitors'))
                     <hr class="my-2 border-t-[length:var(--border)] border-base-content/10">
-                @endcanany
+                @endif
                 
                 @can('view crm products')
                     <x-mary-menu-item title="{{ ucfirst(__('laravel-crm::lang.products')) }}" icon="fas.tag" link="{{ url(route('laravel-crm.products.index')) }}" />
                 @endcan
 
                 @canany(['view crm settings', 'view crm roles', 'view crm pipelines', 'view crm product categories', 'view crm tax rates', 'view crm labels', 'view crm lead sources', 'view crm fields', 'view crm integrations', 'manage crm chat widgets'])
-                    <x-mary-menu-separator />
+                    @can('view crm products')
+                        <x-mary-menu-separator />
+                    @endcan
                     <x-mary-menu-sub title="{{ ucfirst(__('laravel-crm::lang.settings')) }}" icon="fas.cog" link="###">
                         @can('view crm settings')
                             {{-- `exact` is required here: MaryUI marks an item active on URL
