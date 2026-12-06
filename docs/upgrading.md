@@ -12,6 +12,44 @@ Two things to read: **How to update** below, which is the same every release, an
 
 ---
 
+## Secure CRM attachment storage before upgrading
+
+Livewire stages files before the CRM validates an attachment. If the host has served its
+temporary upload directory publicly, block anonymous access to that directory at the web
+server, CDN or object store immediately. Preserve access logs and quarantine suspect files
+outside the web root before cleanup. A disk change affects future uploads only.
+
+1. **Set the temporary disk in the consuming application.** In the existing
+   `temporary_file_upload` section of `config/livewire.php`, set `'disk' => 'local'` or the
+   name of a private shared disk. If the config file is missing, publish it with
+   `php artisan livewire:publish --config`. This setting applies to every Livewire uploader
+   in the host. Check the resolved root in `config/filesystems.php` against the document
+   root, public symlinks and web-server aliases. For object storage, deny anonymous reads
+   to the temporary prefix through both the bucket and any CDN. [Livewire upload configuration](https://livewire.laravel.com/docs/3.x/uploads#configuration)
+2. **Choose the permanent disk before rollout.** New CRM attachments use
+   `laravel-crm.attachments.disk`. An unset or blank value uses `local`. Set
+   `LARAVEL_CRM_ATTACHMENTS_DISK` to another private disk if needed. On multi-node or
+   ephemeral hosts, select durable shared storage for attachments and make staged uploads
+   available to the node that saves them. Verify the permanent disk's access settings too.
+   Existing attachments download from their recorded disk. Review any formerly public
+   attachments and cached copies separately. Rebuild cached configuration on every node.
+3. **Update Livewire with the package.** The attachment policy uses file contents to
+   validate the MIME type and independently checks the submitted filename extension.
+   The package requires Livewire 3.8.6 or later on 3.x, or 4.4.8 or later on 4.x. Both
+   minimums detect the MIME type from the staged bytes, including on remote disks.
+   If Composer has locked an earlier release, include
+   `livewire/livewire` in the package update. [Laravel file validation](https://laravel.com/docs/12.x/validation#rule-mimes)
+4. **Verify the deployed paths.** Upload a uniquely named, harmless text document through
+   the CRM Files tab. In the browser debugger, pause at the upload success callback just
+   before `$wire.save()`. Locate the actual staged object on the private disk and verify
+   its contents. From a signed-out client, request the corresponding unsigned public URL
+   using the object's storage name. Check the old public temporary URL with a known,
+   harmless file present there as well. Both requests should deny access or return 404.
+   Resume the save, download the attachment from the CRM, and compare the downloaded
+   bytes with the original. Remove the test documents after verification.
+
+---
+
 ## How to update (local)
 
 ```bash
@@ -140,7 +178,367 @@ exists and composer reports the script returned a non-zero exit code. Delete the
 
 ## Version-specific notes
 
-## Unreleased (after 2.6.0)
+## 2.7.6
+
+This is a bug-fix release, with a behaviour change for installs connected to Xero. Run these
+commands in the host application when upgrading from 2.7.5.
+
+```bash
+composer update venturedrake/laravel-crm
+php artisan laravelcrm:update
+```
+
+This patch adds no migrations. The Artisan command advances the `db_version` marker to 2.7.6.
+
+### Assets rebuilt
+
+The fix for the Xero icon in index tables adds CSS classes, so this release ships a new
+`app-*.css` build and `manifest.json`. The composer hook (`laravelcrm:upgrade`) republishes them,
+and `laravelcrm:update` runs it too. If your deploy skips the composer hook, republish the assets
+with `php artisan laravelcrm:upgrade`. **Until you do, the Xero icon in index tables still shrinks
+to a dot or disappears.**
+
+### Invoices and purchase orders are saved only if Xero accepts them
+
+When Xero is connected, a new invoice or purchase order is now sent to Xero as the last step of
+saving it, inside the same database transaction:
+
+- **Xero accepts it:** it is saved, with its `crm_xero_invoices` / `crm_xero_purchase_orders` row,
+  as before.
+- **Xero rejects it, or cannot be reached:** nothing is saved. That includes a person or
+  organization typed in on the form and its custom field values. The form keeps what was entered
+  and shows the reason next to Save, for example
+  `The invoice wasn't saved. Xero rejected it: Item code 'ADM-179' is not valid.` Failures that
+  are not Xero's own validation errors are reported to your exception handler.
+- **The organization has no Xero contact, or there is no organization:** the document is refused
+  before Xero is called. **A new organization has no Xero contact**, so with Xero connected an
+  invoice for one is blocked until the contact sync (`php artisan laravelcrm:xero`) has linked it.
+- **The CRM save fails after Xero accepted it** (for example a custom field): the invoice is
+  voided in Xero, or the purchase order deleted. If that call fails as well, the error log names
+  both documents so you can void it by hand.
+
+The REST API answers `POST /crm/api/v2/invoices` with a `422` and the reason under
+`errors.xero`. Earlier releases saved the document and then failed, which is how a retry made a
+duplicate.
+
+Only creating a document pushes it; editing one never has.
+
+### New config key
+
+```php
+'xero' => [
+    'require_push' => env('LARAVEL_CRM_XERO_REQUIRE_PUSH', true),
+],
+```
+
+It reaches an existing install through `mergeConfigFrom`, so you do not need to re-publish
+`config/laravel-crm.php`. Set `LARAVEL_CRM_XERO_REQUIRE_PUSH=false` to keep saving documents that
+Xero rejects. They are then saved without a Xero record, the form shows the reason as a warning
+toast, the API adds it under `warnings` in the `201` response, and the failure is reported.
+
+### The Xero invoice setting now does something, and purchase orders have one
+
+On the Xero integration settings page, "Create Invoices" (`xero_invoices`) now decides whether
+invoices are pushed, and the new "Create Purchase Orders" (`xero_purchase_orders`) decides whether
+purchase orders are. A setting that was never saved counts as **on**, which is how every earlier
+release behaved.
+
+The invoice toggle used to have no effect, and the page showed it off until it was saved. **If you
+saved that page with the toggle off, invoices stop being pushed after this upgrade.** Open the page
+and check both toggles.
+
+### Item codes
+
+A line whose product is not linked to a Xero item is now sent without an `ItemCode`, as a plain
+description line. Earlier releases sent the CRM product code, and Xero rejected the whole document
+when it had no item with that code. A variation's code is still sent only when Xero already has an
+item with that code.
+
+### Documents saved but never sent to Xero (2.7.0 to 2.7.5)
+
+On these releases a document Xero rejected was still saved, with no Xero record. To list the ones
+created since Xero was connected (the Xero package's token table has no `crm_` prefix):
+
+```sql
+SELECT i.id, i.invoice_id, i.number, i.organization_id, i.total / 100 AS total, i.created_at
+FROM crm_invoices i
+LEFT JOIN crm_xero_invoices xi ON xi.invoice_id = i.id AND xi.deleted_at IS NULL
+WHERE xi.id IS NULL
+  AND i.deleted_at IS NULL
+  AND i.created_at >= (SELECT MIN(created_at) FROM xero_tokens);
+
+SELECT po.id, po.purchase_order_id, po.number, po.organization_id, po.total / 100 AS total, po.created_at
+FROM crm_purchase_orders po
+LEFT JOIN crm_xero_purchase_orders xpo ON xpo.purchase_order_id = po.id AND xpo.deleted_at IS NULL
+WHERE xpo.id IS NULL
+  AND po.deleted_at IS NULL
+  AND po.created_at >= (SELECT MIN(created_at) FROM xero_tokens);
+```
+
+Adjust the `crm_` prefix if you changed `db_table_prefix`. The token row's `created_at` is when
+Xero was last connected. If you disconnected and reconnected, replace the subquery with the date
+you first connected. Check each result in Xero before you delete or re-create it: the user may
+already have saved it again, as a duplicate.
+
+### Invoices in Xero use Xero's PDF and online link
+
+For an invoice that is in Xero (it has a `crm_xero_invoices` row) while Xero is connected:
+
+- **Preview and download** show the PDF Xero renders, not the CRM's PDF template.
+- **Send** attaches Xero's PDF, and the link in the email is Xero's online invoice link.
+- **Get link** gives Xero's online invoice link instead of the CRM portal link.
+
+When Xero is not connected, or the call to Xero fails, each of these falls back to the CRM PDF
+and the portal link, as before, and the failure is reported to your exception handler. Invoices
+that are not in Xero are not affected.
+
+Xero has an online invoice link only for an invoice that is **AUTHORISED or PAID**. For a draft or
+submitted invoice, Get link and Send keep using the portal link. Xero's link does not expire, so
+the Get link modal says so instead of showing the portal link's expiry. The link is cached for 7
+days, so opening Get link again does not call Xero. The PDF is not cached, because it changes as
+payments come in.
+
+### Xero sync fetches only what changed
+
+`php artisan laravelcrm:xero contacts` and `laravelcrm:xero products` now ask Xero only for
+records that changed since the start of the last run that succeeded. That time is stored in the
+`xero_contacts_synced_at` and `xero_products_synced_at` settings, and the command subtracts 5
+minutes from it to cover clock drift. Contacts are fetched a page at a time, and a row is written
+only when a value differs. To fetch everything again, run the command with `--full`.
+
+**The first run after the upgrade has no stored time, so it fetches everything**, as earlier
+releases did on every run. Later runs fetch only what changed.
+
+The scheduled syncs changed too:
+
+- Both use `withoutOverlapping(60)`, so a crashed run's lock expires within an hour rather than
+  24 hours.
+- Both use `onOneServer()` and `runInBackground()`.
+- Contacts still run every ten minutes. Products now run 5 minutes after contacts
+  (`5-59/10 * * * *`), so the two never start together.
+
+**`onOneServer()` needs a default cache store that supports atomic locks:** `redis`, `memcached`,
+`database`, `dynamodb`, or `file` on a single server. Laravel needs the same store for
+`withoutOverlapping()`. With the `array` store, the lock does not last beyond one process.
+
+### Views to re-publish
+
+If you have published views into `resources/views/vendor/laravel-crm`, this release changes these:
+
+| View | What you miss if you keep the old copy |
+|---|---|
+| `livewire/invoices/invoice-create.blade.php`, `livewire/purchase-orders/purchase-order-create.blade.php` | The reason Xero rejected the document. Nothing is saved either way, but an old copy shows no message, so the Save button seems to do nothing |
+| `livewire/settings/integrations/xero/xero-connect.blade.php` | The "Create Purchase Orders" toggle. Purchase orders are still pushed, since an unsaved setting counts as on |
+| `livewire/get-link.blade.php`, `components/get-link-button.blade.php` | Xero's online invoice link. Get link keeps giving the portal link for invoices in Xero |
+| `livewire/invoices/invoice-index.blade.php`, `livewire/invoices/invoice-related-index.blade.php`, `livewire/invoices/invoice-show.blade.php`, `livewire/purchase-orders/purchase-order-index.blade.php`, `livewire/purchase-orders/purchase-order-related-index.blade.php`, `livewire/purchase-orders/purchase-order-show.blade.php`, `livewire/organizations/organization-index.blade.php`, `livewire/organizations/organization-show.blade.php`, `livewire/products/product-index.blade.php`, `livewire/products/product-show.blade.php` | The `<x-crm-xero-icon>` component. An old copy keeps the raw `<img>`, so the Xero icon still shrinks to a dot or disappears |
+
+If you publish lang files, six keys were added to `en` and `fa`: `xero_push_not_saved`,
+`xero_push_saved_warning`, `xero_push_rejected`, `xero_push_failed`, `xero_organization_missing`
+and `xero_contact_missing`. One more, `xero_online_invoice_link_hint`, was added to `en`, `en_au`,
+`en_gb` and `fa`.
+
+If you upgrade from an earlier version, also follow the 2.7.5 notes.
+
+## 2.7.5
+
+This is a bug-fix release. Run these commands in the host application when upgrading from 2.7.4.
+
+```bash
+composer update venturedrake/laravel-crm
+php artisan laravelcrm:update
+```
+
+This patch adds no migrations, config keys or assets. The Artisan command advances the
+`db_version` marker to 2.7.5.
+
+### Activity timestamps
+
+The activity feed and the activity timeline on related records now show `created_at` in the CRM
+timezone (the `timezone` setting), formatted with the `date_format` and `time_format` settings
+(defaults `Y-m-d` and `g:i A`). Earlier releases showed the app-timezone time in a hard-coded
+`m/d/Y h:i A` format, so these timestamps now look different. Stored data is not changed.
+
+### Views to re-publish
+
+If you have published views into `resources/views/vendor/laravel-crm`, this release changes these:
+
+| View | What you miss if you keep the old copy |
+|---|---|
+| `livewire/activities/activity-feed.blade.php`, `livewire/activities/activity-index.blade.php` | Activity timestamps in the CRM timezone and date format. A published copy keeps the old hard-coded `m/d/Y h:i A` format |
+
+If you upgrade from an earlier version, also follow the 2.7.4 notes.
+
+## 2.7.4
+
+This is a bug-fix release. Run these commands in the host application when upgrading from 2.7.3.
+
+```bash
+composer update venturedrake/laravel-crm
+php artisan laravelcrm:update
+```
+
+This patch adds no migrations, config keys, views or assets, so you do not need to re-publish
+anything. The Artisan command advances the `db_version` marker to 2.7.4.
+
+If you upgrade from an earlier version, also follow the 2.7.3 notes.
+
+## 2.7.3
+
+This is a bug-fix release. Run these commands in the host application when upgrading from 2.7.2.
+
+```bash
+composer update venturedrake/laravel-crm
+php artisan laravelcrm:update
+```
+
+This patch adds no migrations or config keys. The Artisan command advances the `db_version`
+marker to 2.7.3.
+
+### Assets rebuilt
+
+The fix for money inputs that never saved (#156) is in JavaScript, so this release ships a new
+`app-*.js` build and `manifest.json`. The composer hook (`laravelcrm:upgrade`) republishes them,
+and `laravelcrm:update` runs it too. If your deploy skips the composer hook, republish the assets
+with `php artisan laravelcrm:upgrade`. **Until you do, money inputs such as an organization's annual
+revenue still do not save.**
+
+### Task times are read in the CRM timezone
+
+Task start and due times come from `datetime-local` inputs and are stored as wall-clock time in
+the CRM timezone (the `timezone` setting). Earlier releases read them back in the app timezone. On
+an install where the two timezones differ, relative times ("due in 2 hours"), overdue badges and
+the dashboard's upcoming and overdue tasks now move to the correct values. Task, call, meeting
+and lunch reminders also fire at the right time. Stored data is not changed. Installs whose CRM
+timezone is the same as the app timezone see no difference.
+
+### Views to re-publish
+
+If you have published views into `resources/views/vendor/laravel-crm`, this release changes these:
+
+| View | What you miss if you keep the old copy |
+|---|---|
+| `deliveries/pdf.blade.php`, `pdfs/bold/delivery.blade.php`, `pdfs/compact/delivery.blade.php`, `pdfs/modern/delivery.blade.php`, `pdfs/professional/delivery.blade.php` | The state and postcode on delivery PDFs, and the expected date in the configured date format |
+| `livewire/organizations/organization-form.blade.php` | The CRM currency symbol on the annual revenue input. The form still shows `$` |
+| `livewire/organizations/organization-show.blade.php` | Annual revenue shown in the CRM currency |
+| `livewire/organizations/organization-import.blade.php`, `livewire/people/person-import.blade.php`, `livewire/users/user-import.blade.php` | The fix that makes **Download sample CSV** download the file. A frozen copy still replaces the page with the CSV |
+
+## 2.7.2
+
+**Previously delivered unsigned email and SMS campaign click links will return HTTP 403**
+as soon as the web application runs 2.7.2. It rejects those clicks before recording analytics.
+
+Run these commands in the host application when upgrading from 2.7.1.
+
+```bash
+composer update venturedrake/laravel-crm
+php artisan laravelcrm:update
+```
+
+This patch adds no migrations. The Artisan command advances the `db_version` marker to 2.7.2.
+
+Restart the campaign queue workers with the web deployment so newly sent messages contain
+signed links. After the restart, open one click link from a worker-generated email and one
+from a worker-generated SMS through the public HTTPS hostname. Confirm that each redirects
+to its intended destination.
+
+## 2.7.1
+
+This is a security patch release. CRM attachments could be stored on a public disk, and the legacy
+files component accepted any file type. **Before you deploy, follow
+[Secure CRM attachment storage before upgrading](#secure-crm-attachment-storage-before-upgrading)**,
+and set Livewire's temporary upload disk to a private disk first. The upgrade itself is the usual
+
+```bash
+composer update venturedrake/laravel-crm
+php artisan laravelcrm:update
+```
+
+If Composer has locked `livewire/livewire` below the new minimum (see
+[Livewire minimum raised](#livewire-minimum-raised)), add it to the update:
+
+```bash
+composer update venturedrake/laravel-crm livewire/livewire
+```
+
+### No migrations
+
+2.7.1 adds no tables or columns. Run `laravelcrm:update` anyway: it advances the `db_version`
+marker, and without it the system check reports the database as behind the code.
+
+### New config key
+
+```php
+'attachments' => [
+    'disk' => env('LARAVEL_CRM_ATTACHMENTS_DISK') ?: 'local',
+],
+```
+
+It reaches an existing install through `mergeConfigFrom`, so you do not need to re-publish
+`config/laravel-crm.php`. New attachments from the Files tab and from the legacy files component
+are stored on this disk. An unset or blank value means `local`. Existing files keep downloading from
+the disk recorded on each row, so changing this key does not move them.
+
+### Livewire minimum raised
+
+The package now requires `livewire/livewire` `^3.8.6|^4.4.8` (it was `^3.0|^4.0`). Both versions
+detect the MIME type from the staged bytes, including on remote disks, and the attachment rules rely
+on that. Composer refuses to install 2.7.1 alongside an older Livewire, so include
+`livewire/livewire` in the update if it is locked lower.
+
+### View to re-publish
+
+If you have published views into `resources/views/vendor/laravel-crm`, this release changes one:
+
+| View | What you miss if you keep the old copy |
+|---|---|
+| `livewire/files/file-related.blade.php` | Nothing functional. It now reads the size label from view data. The validation and private storage are PHP-only, so they apply even with a frozen copy |
+
+If you publish lang files, one key was added to `en` and `fa`: `file_upload_failed`, the message
+shown when an attachment cannot be written to the disk.
+
+## 2.7.0
+
+This minor release adds email campaign audiences, part payments on invoices, pipeline stage
+ordering and paged boards, and fixes a stored XSS in notes, task descriptions and PDF free text.
+The upgrade is the usual
+
+```bash
+composer update venturedrake/laravel-crm
+php artisan laravelcrm:update
+```
+
+but **take a database backup first**: five of its six migrations change existing rows and have no
+`down()`. Three rewrite invoice and lead data (two of them lossily, see the table); the other
+two soft-delete rows. Only the email campaign audience migration can be rolled back. If you have published views, the XSS fix only reaches you once you re-publish the
+affected views (see [Views to re-publish](#views-to-re-publish)).
+
+If you are still on CRM 1.x, follow [Upgrading from v1](#upgrading-from-v1-go-straight-to-260)
+with `^2.7.1` in place of `^2.6.0`.
+
+### Six migrations
+
+All live in `database/updates/` and run with a plain `php artisan migrate` (or
+`laravelcrm:update`). Each is guarded, so running it again changes nothing.
+
+| Migration | What it does | Reversible |
+|---|---|---|
+| `2026_11_01_000001_backfill_amount_due_on_laravel_crm_invoices_table` | Gives every invoice with a `NULL` balance one | No (see below) |
+| `2026_11_01_000002_settle_legacy_paid_invoices_on_laravel_crm_invoices_table` | Records invoices marked paid as paid in full | **No, lossy** (see below) |
+| `2026_11_06_000001_reopen_leads_whose_deals_were_deleted_on_laravel_crm_leads_table` | Clears `converted_at` on leads whose only deals were deleted | **No, lossy** (see below) |
+| `2026_11_08_000001_remove_orphaned_custom_field_links_on_laravel_crm_field_models_table` | Soft-deletes custom field links and values whose field is gone | No |
+| `2026_11_11_000001_remove_country_only_addresses_on_laravel_crm_addresses_table` | Soft-deletes order and delivery addresses that hold only a country | No |
+| `2026_11_12_000001_add_audience_to_laravel_crm_email_campaigns_table` | Adds `audience_type` (default `all`) and `audience_ids` to `crm_email_campaigns` | Yes |
+
+### New config key
+
+```php
+'board' => [
+    'per_column' => env('LARAVEL_CRM_BOARD_PER_COLUMN', 20),
+],
+```
+
+It reaches an existing install through `mergeConfigFrom`, so you do not need to re-publish
+`config/laravel-crm.php`. See [Boards load one page per column](#boards-load-one-page-per-column).
 
 ### Two invoice balance migrations, neither reversible
 
@@ -238,6 +636,76 @@ WHERE l.converted_at IS NOT NULL
 ```
 
 Use your own table prefix if `db_table_prefix` isn't the default `crm_`.
+
+### Deleted custom fields stop breaking record creation
+
+Deleting a custom field used to leave its links to models live, so creating any record of a linked
+model failed. `FieldObserver` now removes a field's links and values on delete, and
+`2026_11_08_000001_remove_orphaned_custom_field_links_on_laravel_crm_field_models_table`
+soft-deletes the links and values left behind by earlier deletes. Nothing visible is lost: the
+field they belonged to is already gone.
+
+### Country-only order and delivery addresses are removed
+
+The order and delivery forms prefill the country, and an order or delivery saved with its address
+left blank got an address that was only a country. Those are no longer saved, and
+`2026_11_11_000001_remove_country_only_addresses_on_laravel_crm_addresses_table` soft-deletes the
+existing ones. Team (settings) addresses and purchase orders' copies of them are left alone. The
+purchase-order form no longer offers a team address that has no line 1 or city.
+
+### Email campaigns: existing campaigns target everyone, new ones save as drafts
+
+Existing campaigns get `audience_type = all`, so they keep sending to all subscribed contacts. A new
+campaign saves as a draft unless you choose **Send now** and confirm it, and a campaign with an
+empty audience can't be sent.
+
+### Quotes, orders and contacts are harder to delete or change
+
+- An accepted quote, or one with an order, is read-only, and a quote with an order can't be
+  deleted or unaccepted.
+- An order with invoices, deliveries or purchase orders can't be deleted.
+- A tax rate that products still use can't be deleted.
+- `/crm/pipelines/create` is a 404. The pipeline stage create page is back at
+  `/crm/pipeline-stages/create`.
+
+The REST API returns `422` or `403` for the same cases. See the 2.7.0 entries in
+[docs/api.md](api.md).
+
+### Stricter validation on contact details and dates
+
+Person, organization, lead, deal, quote and order forms reject badly formed email addresses and
+phone numbers, and invoices, quotes and purchase orders reject an end date before the start date.
+Stored values are not changed, so a person saved earlier with an invalid email has to be corrected
+the next time they are edited.
+
+### Views to re-publish
+
+If you have published views into `resources/views/vendor/laravel-crm`, the view finder uses your
+frozen copy instead of the package's. This release changes more than a hundred views. The ones that
+matter most:
+
+| View | What you miss if you keep the old copy |
+|---|---|
+| `livewire/notes/note-item.blade.php`, `livewire/tasks/task-item.blade.php` | **The XSS fix.** A frozen copy still runs script stored in a note or task description |
+| `quotes/pdf.blade.php`, `orders/pdf.blade.php`, `invoices/pdf.blade.php`, `purchase-orders/pdf.blade.php`, `deliveries/pdf.blade.php` and every file under `pdfs/` | **The XSS fix** for PDF free text, which the public portal also renders in a browser |
+| `livewire/model-products.blade.php`, and the quote, order, invoice, purchase-order and delivery `-create` / `-edit` views | The searchable product picker, and Save sending the current lines. **With a frozen copy, an edit made just before Save can still be lost** |
+| `livewire/invoices/invoice-pay.blade.php`, `invoice-show.blade.php`, `invoice-index.blade.php`, `invoice-related-index.blade.php`, `portal/invoices/show.blade.php` | Part payments, and the amount paid and balance due |
+| `livewire/kanban-board/*`, `livewire/leads/lead-board.blade.php`, `livewire/deals/deal-board.blade.php`, `livewire/quotes/quote-board.blade.php` | Board paging and the shared Send drawer (see the table under [Boards load one page per column](#boards-load-one-page-per-column)) |
+| `livewire/quotes/quote-show.blade.php`, `quote-index.blade.php`, `livewire/orders/order-show.blade.php`, `order-index.blade.php` | The disabled Edit and Delete buttons on locked quotes and orders, with the reason |
+| `livewire/email-campaigns/email-campaign-create.blade.php`, `email-campaign-edit.blade.php`, `email-campaign-show.blade.php` | Audience selection and draft-by-default sends |
+| `livewire/purchase-orders/purchase-order-form.blade.php` | The Pickup default when the team has no delivery address |
+| `livewire/settings/pipelines/pipeline-show.blade.php`, `livewire/settings/pipeline-stages/pipeline-stage-index.blade.php` | Stage ordering and the Create pipeline stage button |
+| `livewire/settings/integrations/xero/xero-connect.blade.php` | The fix for the jQuery error on the Xero page |
+| `livewire/monitors/_monitor-form.blade.php` | The scheme selector fix |
+| `mail/templates/send-quote/subject.blade.php`, `message.blade.php` | The quote number in the email instead of a blank reference |
+
+New views (`components/board-card-menu`, `components/record-link`,
+`livewire/email-campaigns/_audience-send`, `_confirm-send`, `livewire/kanban-board/records`,
+`scripts`, `livewire/settings/pipeline-stages/pipeline-stage-create`,
+`settings/pipeline-stages/create`) are read from the package unless you publish them. Run
+`git diff 2.6.0 2.7.0 --stat -- resources/views` in the package for the full list.
+
+If you publish lang files, many keys were added to `en` and `fa`.
 
 ## 2.6.0
 

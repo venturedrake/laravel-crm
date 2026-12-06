@@ -17,6 +17,7 @@ use VentureDrake\LaravelCrm\Models\PipelineStage;
 use VentureDrake\LaravelCrm\Models\PurchaseOrder;
 use VentureDrake\LaravelCrm\Models\Quote;
 use VentureDrake\LaravelCrm\Models\Task;
+use VentureDrake\LaravelCrm\Support\CrmTimezone;
 
 class Dashboard extends Component
 {
@@ -247,10 +248,11 @@ class Dashboard extends Component
 
     // --- Upcoming Tasks ---
 
+    // due_at holds CRM wall-clock time, so "now" has to be on the same clock.
     public function getUpcomingTasksProperty()
     {
         return Task::whereNull('completed_at')
-            ->where('due_at', '>=', now())
+            ->where('due_at', '>=', CrmTimezone::wallClock(now()))
             ->orderBy('due_at')
             ->limit(5)
             ->get();
@@ -259,7 +261,7 @@ class Dashboard extends Component
     public function getOverdueTasksCountProperty(): int
     {
         return Task::whereNull('completed_at')
-            ->where('due_at', '<', now())
+            ->where('due_at', '<', CrmTimezone::wallClock(now()))
             ->count();
     }
 
@@ -301,7 +303,7 @@ class Dashboard extends Component
             $current = $start->copy();
             while ($current <= $end) {
                 $labels[] = $current->format('H:i');
-                $current->addHour();
+                $current = $current->addHour();
             }
         } elseif ($granularity === 'day') {
             $period = CarbonPeriod::create($start->copy()->startOfDay(), $end->copy()->startOfDay());
@@ -312,13 +314,13 @@ class Dashboard extends Component
             $current = $start->copy()->startOfWeek();
             while ($current <= $end) {
                 $labels[] = 'W'.$current->weekOfYear.' '.$current->format('M d');
-                $current->addWeek();
+                $current = $current->addWeek();
             }
         } else {
             $current = $start->copy()->startOfMonth();
             while ($current <= $end) {
                 $labels[] = $current->format('M Y');
-                $current->addMonth();
+                $current = $current->addMonth();
             }
         }
 

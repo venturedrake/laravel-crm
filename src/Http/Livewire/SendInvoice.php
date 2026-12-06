@@ -72,6 +72,8 @@ class SendInvoice extends Component
 
         $pdfLocation = 'laravel-crm/'.strtolower(class_basename($this->invoice)).'/'.$this->invoice->id.'/';
 
+        // The PDF is written under storage_path('app/'), not the default disk
+        // root (storage/app/private on Laravel 11+), so create it there.
         File::ensureDirectoryExists(storage_path('app/'.$pdfLocation));
 
         $this->pdf = 'app/'.$pdfLocation.'invoice-'.strtolower($this->invoice->invoice_id).'.pdf';

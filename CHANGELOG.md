@@ -10,6 +10,159 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Calendar
 - Payments
 
+## 2.7.6 - 2026-12-07
+
+A bug-fix release with a behaviour change for installs connected to Xero. It also uses Xero's PDF and online link for invoices that are in Xero, and makes the Xero sync faster. Read the [2.7.6 upgrade notes](docs/upgrading.md#276): invoices and purchase orders are no longer saved when Xero rejects them, a new config key lets you opt out, the built CSS changed, and 15 views changed.
+
+### Added
+- **Invoices in Xero use Xero's PDF and online link.** For an invoice that is in Xero, preview, download and Send use the PDF Xero renders, and Get link (and the link in the Send email) uses Xero's online invoice link, through the new `Support\XeroInvoiceDocument`. When Xero is not connected, or the call fails, they fall back to the CRM PDF and portal link. The online link is cached, so opening Get link again does not call Xero. Covered by `tests/Feature/Xero/XeroInvoiceDocumentTest.php`
+
+### Changed
+- **Version bumped to `2.7.6`.** This is a patch release. It adds no migrations or dependency changes. It adds one config key, `xero.require_push`, and ships a rebuilt `app-*.css` and `manifest.json`
+- **Invoices and purchase orders are no longer saved when Xero rejects them.** When Xero is connected, a new invoice or purchase order is sent to Xero as the last step of saving it, and is saved only if Xero accepts it. If Xero rejects it, or cannot be reached, nothing is saved (including a new contact or custom field values entered on the form) and the form shows why. Set `LARAVEL_CRM_XERO_REQUIRE_PUSH=false` to save anyway and show the reason as a warning
+- **An organization with no Xero contact now blocks the push.** With Xero connected, an invoice or purchase order for an organization that is not linked to a Xero contact, or with no organization, is refused with a message, before Xero is called. A new organization has no Xero contact until the contact sync links it
+- **The Xero "Create Invoices" setting now stops the push when switched off, and purchase orders have their own setting.** The `xero_invoices` toggle used to do nothing; it now gates the invoice push. The new "Create Purchase Orders" toggle (`xero_purchase_orders`) gates the purchase order push. A toggle that was never saved counts as on. An install that saved the Xero settings page with Invoices off stops pushing invoices after this upgrade
+- **`ItemCode` is no longer sent for a product that is not linked to a Xero item.** The line goes to Xero as a description line. A variation's code is still sent only when Xero already has an item with that code
+- **The Xero sync fetches only what changed.** `laravelcrm:xero` sends `If-Modified-Since` from the start of the last good run, stored in the `xero_contacts_synced_at` and `xero_products_synced_at` settings (less a 5-minute overlap). It fetches contacts a page at a time, and writes a row only when a value differs. The new `--full` option ignores the stored time and fetches everything. The scheduled syncs now use `withoutOverlapping(60)`, `onOneServer()` and `runInBackground()`, and products run 5 minutes after contacts. Covered by `tests/Feature/Xero/XeroSyncCommandTest.php`
+
+### Fixed
+- **Xero rejecting an invoice or purchase order showed "Unable to save" for a document that had been saved.** The push ran after the commit, and its `catch (Exception $e)` named an unimported `Services\Exception`, so it never caught. Xero's error escaped after the save, and saving again made a duplicate (INV-2316). The push now runs inside the save transaction through `Support\XeroDocumentPush`, and any failure throws `Exceptions\XeroPushFailed` and rolls the save back. Covered by `tests/Feature/Xero/XeroDocumentPushTest.php`
+- **Xero's reason is shown.** The invoice and purchase order forms show Xero's own validation message (for example `Item code 'ADM-179' is not valid.`) next to Save and keep what was entered. Other failures (an outage, an expired token, a network error) show a short message and are reported. `POST /crm/api/v2/invoices` answers with a `422` on `errors.xero`, and the legacy purchase order form redirects back with the error
+- **A document Xero accepted is taken back out if the CRM save then fails.** If the save rolls back after Xero accepted the document (for example a custom field fails), the invoice is voided in Xero and the purchase order deleted. If that fails too, it is logged with both numbers and reported, so it can be voided by hand. On Laravel releases without `DB::afterRollBack()`, `Support\TransactionRollback` does the same from the transaction events
+- **Invoices and purchase orders sent an item code Xero did not know.** `XeroLineItem::itemCode()` fell back to the CRM product code when the product had no Xero item, and Xero rejects the whole document for an unknown code. Covered by `tests/Feature/Support/XeroLineItemTest.php`
+- **A catch that names an unimported class now fails the build.** `tests/Feature/UnimportedCatchTest.php` checks every `catch` under `src/`. The two in `InvoiceService` and `PurchaseOrderService` were the only ones that did not resolve
+- **The Xero icon shrank to a dot, or vanished, in index tables.** Tailwind v4 preflight's `img { height: auto; max-width: 100% }` overrode the icon's `height` attribute, so the narrow Xero column squeezed it. The new `<x-crm-xero-icon>` component sizes it with classes and replaces the raw `<img>` in the invoice, purchase order, organization and product views. Covered by `tests/Feature/Livewire/XeroIconTest.php`
+
+## 2.7.5 - 2026-12-05
+
+A bug-fix release. Read the [2.7.5 upgrade notes](docs/upgrading.md#275): two activity views changed, and activity timestamps now display in the CRM timezone and date format.
+
+### Changed
+- **Version bumped to `2.7.5`.** This is a patch release. It adds no migrations, config keys, assets or dependency changes
+
+### Fixed
+- **Saving a task as Unallocated failed (#158).** The owner and assignee selects send "Unallocated" as the ID `0`. That value was saved as-is, and the `users` foreign key rejected it. `Support\UserOption` now turns `0` (or an empty value) into `null` on every task save path (`TaskService`, `TaskEdit`, `TaskItem`, `TaskRelated`). Any other ID must exist in `users`, so an unknown ID fails validation and does not hit the foreign key. Covered by `tests/Feature/Livewire/TaskUnallocatedTest.php`
+- **Activity timestamps ignored the CRM timezone and date format (#159).** The activity feed and the related-record activity timeline printed `created_at` in the app timezone, with the format hard-coded to `m/d/Y h:i A`. They now use the new `CrmTimezone::formatDateTime()`. It converts to the CRM timezone and applies the `date_format`/`time_format` settings. Covered by `tests/Feature/Livewire/ActivityTimestampFormatTest.php`
+
+## 2.7.4 - 2026-12-02
+
+A bug-fix release. Read the [2.7.4 upgrade notes](docs/upgrading.md#274).
+
+### Changed
+- **Version bumped to `2.7.4`.** This is a patch release. It adds no migrations, config keys, views, assets or dependency changes
+
+### Fixed
+- **The dashboard hung, or threw on PHP 8.5, when the host app uses immutable dates.** If a host app calls `Date::use(CarbonImmutable::class)`, `now()` returns an immutable Carbon. The dashboard chart built its hourly, weekly and monthly labels with `$current->addHour()` and similar calls, and threw away the result. An immutable `$current` never moved forward, so the loop never ended (PHP 8.5 throws a `#[\NoDiscard]` error instead). The loop now reassigns `$current`, so it works with both mutable and immutable dates. Covered by `tests/Feature/Livewire/DashboardDateLabelsTest.php`
+
+## 2.7.3 - 2026-11-30
+
+A bug-fix release. Read the [2.7.3 upgrade notes](docs/upgrading.md#273): the built assets changed, and task due times on an install whose CRM timezone differs from the app timezone now display differently.
+
+### Changed
+- **Version bumped to `2.7.3`.** This is a patch release. It adds no migrations, config keys or dependency changes
+
+### Fixed
+- **Money inputs never saved (#156).** Mary's `<x-mary-input money />` (for example an organization's annual revenue) calls `new Currency(...)`, but Mary does not bundle that class, so the input threw on load and never sent its value to Livewire. Mary's own `currency.js` is now bundled in `resources/js/app.js`, which ships as a new `app-*.js` build. Covered by `tests/Feature/MoneyInputAssetsTest.php` and `tests/browser/organization-money-input.spec.js`
+- **Task due and start times were read in the app timezone (#154).** They are entered with `datetime-local` and stored as wall-clock time in the CRM timezone. `Task` now casts `start_at` and `due_at` with `Casts\CrmLocalDateTime`, which reads them in the CRM timezone (`Support\CrmTimezone`), so "due in 2 hours" and overdue badges are correct. The dashboard's upcoming and overdue tasks compare against the CRM clock. `laravelcrm:reminders` reads its reminder window off the CRM clock too, so task, call, meeting and lunch reminders fire on time. Covered by `tests/Feature/Livewire/TaskTimezoneTest.php`
+- **Delivery PDFs dropped the state and postcode, and printed a raw expected date (#151).** All five delivery templates (`deliveries/pdf` and the bold, compact, modern and professional `pdfs/*/delivery`) print city, state and postcode on one line. They read the Address `code` column rather than a `postcode` attribute that does not exist, and skip empty lines. The expected delivery date uses the configured date format. Covered by `tests/Feature/Pdf/DeliveryPdfAddressAndDateTest.php`
+- **An order created from a quote started with an empty reference and no addresses (#157).** The order form is now prefilled with the quote's reference and the organization's billing and shipping addresses, preferring the primary one of each type. The order gets its own copies, so the organization's addresses are never changed. Covered by `tests/Feature/Livewire/OrderFromQuoteDefaultsTest.php`
+- **A delivery created from an order started with an empty shipping address (#150).** It is now prefilled from the order's shipping address. Covered by `tests/Feature/Livewire/BlankAddressFormTest.php`
+- **Organization annual revenue always showed a `$` (#155).** The form prefix and the show page use the CRM currency. An organization with no revenue now opens the edit form with the field empty, rather than `0`, so saving it leaves the revenue `null`. Covered by `tests/Feature/Livewire/OrganizationRevenueCurrencyTest.php`
+- **The product index search ignored the product's own SKU (#152).** It matched the name and variation SKUs only. It now matches the base product `code` too, and still respects the owner filter. Covered by `tests/Feature/Livewire/ProductVariationsFormTest.php`
+- **The Download sample CSV buttons on the organization, people and user import pages replaced the page with the CSV (#153).** Livewire's `wire:navigate` fetched the file and swapped it in as the page body. The buttons now use `no-wire-navigate`, so the browser downloads the file. Covered by `tests/Feature/ImportSampleCsvLinkTest.php`
+
+## 2.7.2 - 2026-11-28
+
+Read the [2.7.2 upgrade notes](docs/upgrading.md#272) before deploying this security patch.
+
+### Security
+
+- **Email and SMS campaigns now sign click links.** Each signature binds the recipient and destination to the campaign channel. Previously delivered unsigned click links return HTTP 403 after the upgrade. Restart the campaign queue workers when deploying the web update, then open a worker-generated link for each channel through the public HTTPS hostname and confirm it reaches the intended destination.
+
+## 2.7.1 - 2026-11-27
+
+This is a security release. Read the [2.7.1 upgrade notes](docs/upgrading.md#271) and follow [Secure CRM attachment storage before upgrading](docs/upgrading.md#secure-crm-attachment-storage-before-upgrading) before deploying. In particular, set Livewire's temporary upload disk (`temporary_file_upload.disk` in `config/livewire.php`) to a private disk first.
+
+### Security
+- **Attachments could be stored on a public disk, and the legacy files component accepted any file type.** The Files tab (`Livewire\Files\FileRelated`) stored uploads on `filesystems.default`, which may be a public disk. The legacy `LiveFiles` component validated only `required`, so any file type was accepted. Both upload paths now go through `Support\AttachmentUpload`, which detects the MIME type from the file contents and checks the filename extension separately (pdf, jpg/jpeg/png/gif/webp, doc/docx, xls/xlsx, csv/tsv/txt and zip). It also limits files to 10 MB and stores them on a private disk (`laravel-crm.attachments.disk`, default `local`). If the write fails, the upload is refused with a validation error and no File row is left pointing at a missing file. Covered by `tests/Feature/Livewire/Files/FileRelatedTest.php` and `tests/Feature/Livewire/Files/LegacyFileUploadTest.php`
+
+### Changed
+- **Version bumped to `2.7.1`.** This is a patch release. The new config key below defaults to `local` and reaches existing installs through `mergeConfigFrom`, so nothing needs re-publishing
+- **Livewire minimum raised to `^3.8.6|^4.4.8`.** Both versions detect the MIME type from the staged bytes, including on remote disks, which the attachment rules depend on. If Composer has locked an earlier Livewire, include `livewire/livewire` in the update
+- **New config key `attachments.disk` (`LARAVEL_CRM_ATTACHMENTS_DISK`).** It names the disk for new CRM attachments. An unset or blank value means `local`. Existing attachments keep downloading from the disk recorded on each row
+
+### Fixed
+- **Legacy file uploads wrote their activity to the wrong columns.** `LiveFiles` wrote the upload activity to `causable_*`, columns that do not exist, instead of `causeable_*`. It also read the `show_related_activity` setting as an object when it is a plain value (so did `LiveFile`), and called the Livewire 2 APIs `emit`, `dispatchBrowserEvent` and `notify`, which Livewire 3 removed
+
+## 2.7.0 - 2026-11-16
+
+Read the [2.7.0 upgrade notes](docs/upgrading.md#270) before deploying. Five of the six new migrations change existing rows and cannot be rolled back (three rewrite data, two soft-delete rows), and several published views need re-publishing.
+
+### Changed
+- **Version bumped to `2.7.0`.** The last tagged release is 2.6.0. `SystemCheckService::normalisedVersion()`, the `db_version` marker written by `laravelcrm:update`, the update banner in `UpdateController` and the Settings middleware's `crm.settings-seeded.<version>` flag all key off that value. This is a minor release because it adds a configuration key (`board.per_column`), new columns and new features (email campaign audiences, pipeline stage ordering)
+- **Document header totals now come from the saved lines.** Quote, order, invoice and purchase-order `create()` / `update()` sum the stored lines' `amount` and `tax_amount` in cents (`Support\DocumentTotals::fromLines()`) instead of storing the totals the form or API posted. A line with quantity 0 no longer leaves its amount in the header. Line amounts are computed in integer cents in one place (`Support\LineAmount`), so the form and the "check amounts" badge agree on half-cent boundaries (333.33 × 2.5 = 833.33). Covered by `tests/Feature/Services/DocumentTotalsFromLinesTest.php`, `tests/Unit/Support/LineAmountTest.php` and `tests/Feature/Livewire/QuoteLineRoundingTest.php`
+- **REST API: header `tax` is ignored, invoice line amounts are derived.** A quote, order or invoice's `tax` is the sum of its lines' tax, and an invoice line's `amount` is `unit_price × quantity`. Both are still accepted on the request. See [docs/api.md](docs/api.md)
+- **Document saves are atomic.** Quote, order, invoice, delivery and purchase-order services, and the Livewire create/edit forms that create contacts and custom field values alongside them, run in one `DB::transaction`. A failure part-way leaves no half-made document or orphan contact. The Xero push from invoice and purchase-order create runs after commit. Covered by `tests/Feature/Livewire/DocumentSaveAtomicTest.php`
+- **The leads, deals and quotes boards are paged.** Each column renders 20 cards (`LARAVEL_CRM_BOARD_PER_COLUMN`) with a **Load more** button. Column headers show the full count and the column's total value, one line per currency. A board with a few thousand records took up to 25 seconds and 49 MB of HTML before. `LeadBoard`, `DealBoard` and `QuoteBoard` now extend `PipelineBoard`; see the upgrade notes if you extend them. The quote and invoice lists and the quote board share one Send drawer per page. Covered by `tests/Feature/Livewire/KanbanBoardPaginationTest.php`, `tests/Feature/Livewire/KanbanBoardHostSubclassTest.php` and `tests/Feature/Livewire/SharedSendDrawerTest.php`
+- **Line-item product picker is searchable.** The per-row select that rendered the whole catalogue is replaced by a server-searched picker capped at 20 results, on the quote, order, invoice, purchase-order and deal forms. Covered by `tests/Feature/Livewire/ModelProductsProductSearchTest.php`
+- **Activity guest pickers are searched on the server.** Call, meeting and lunch panels loaded every person on each render (20,426 models on one invoice page). They now return up to 20 matches for a typed term, and the record page's activity tabs other than Activity and pinned notes load when opened. Covered by `tests/Feature/Livewire/GuestPickerTest.php`
+- **Converting a lead moves it to a Converted, Closed Won or Won stage** when its pipeline has one (`LeadService::markConverted()`)
+- **Sending a quote, and the customer accepting or rejecting it, now updates its stage.** Sending moves a Draft quote to Sent once the email has gone. All accept / reject / unaccept / unreject paths go through the new `QuoteStateService`. The portal refuses a response to a quote that is already decided, ordered or expired, and treats the expiry day as still valid. Covered by `tests/Feature/Services/QuoteStateServiceTest.php`
+- **Edit forms redirect to the record's show page after saving**, and creating a team lands on the new team
+- **Dev dependencies moved to Pest 3/4 and Testbench 10/11.** Composer now blocks every Laravel 10/11 release on security advisories, so `pest-plugin-laravel ^2` no longer resolved. Host apps are unaffected. Browser regression tests run with `npm run test:browser` (Playwright)
+
+### Added
+- **Email campaign audiences.** A campaign can target all subscribed contacts, labels, organizations, pipeline stages or specific people, with a live recipient count. New campaigns save as drafts, **Send now** needs a confirmed second save, an empty audience can't be sent, and a draft can be scheduled from edit. A new migration adds `audience_type` (default `all`) and `audience_ids` to `crm_email_campaigns`, so existing campaigns keep targeting all subscribed contacts. Covered by `tests/Feature/Services/EmailCampaignAudienceTest.php` and `tests/Feature/Livewire/EmailCampaignCreateSendTest.php`
+- **Part payments on invoices.** The Pay drawer accepts any amount up to the balance, records it in cents, and says how much is still due ("Payment of $100.00 recorded. $120.00 still due."). The invoice show page, the lists and the portal invoice page show the amount paid and balance due (#111, #116), and the lists refresh after a payment (#136). New invoices start with `amount_paid = 0` and `amount_due = total`. Concurrent payments are serialised. Covered by `tests/Feature/Livewire/InvoicePayTest.php`, `tests/Feature/Livewire/InvoiceShowPaymentTest.php` and `tests/Feature/Livewire/InvoiceListPaymentRefreshTest.php`
+- **Pipeline stage ordering (#123).** Stages can be reordered by dragging them on the pipeline's settings page (`PipelineStageService`). A reorder that overlaps another user's is refused with a warning rather than applied. Covered by `tests/Feature/Livewire/Settings/PipelineStageOrderingTest.php` and `tests/Feature/Services/PipelineStageServiceTest.php`
+- **Pipeline stage create page (#114).** Restored as a v2 Livewire component, with a **Create pipeline stage** button on the stages index. A new stage goes after the pipeline's last one, and the form defaults to the first pipeline (#138)
+- **Search by record number and reference.** The quote, order, invoice, purchase-order, lead, deal and delivery lists and the boards find "QU-3002", "3002" or "qu-3002", and match the reference on documents that have one. `%` and `_` are escaped. Covered by `tests/Feature/Livewire/RecordSearchTest.php`
+- **Converted leads show a dated Converted badge and a link to the deal**, through the new `Lead::deal()` relation. Covered by `tests/Feature/Livewire/LeadConversionTest.php`
+- **Quotes with an order show an "Ordered" badge**, and documents whose source quote or order was deleted show its number with a "deleted" badge instead of a broken link
+
+### Fixed
+- **A converted lead could be converted again into a second deal.** The show page, a stale deal form, `DealService::create()` and the API (`422`) all refuse it now. Deleting a lead's last deal clears `converted_at`, so the lead can be converted again
+- **Accepted or ordered quotes could still be edited, unaccepted or deleted.** A locked quote's Edit button is disabled with the reason, the edit route redirects to the show page, and `QuoteService::update()` (and the API) refuse it with a `422`. An ordered quote can't be unaccepted or deleted (API `403`). Covered by `tests/Feature/Livewire/QuoteLockTest.php` and `tests/Feature/Livewire/QuoteDeleteTest.php`
+- **Orders with invoices, deliveries or purchase orders could be deleted (#102).** `OrderPolicy::delete` now refuses with the reason (API `403`). Deleting a person or organization warns which records still link to it, and those records show "Name (deleted)". Covered by `tests/Feature/Livewire/OrderDeleteTest.php` and `tests/Feature/Livewire/ContactDeleteWarningTest.php`
+- **Paid invoices could be repriced.** Once a payment is recorded, an edit that would change the subtotal or tax is refused in the form, the API (`422`) and the legacy controller. Lines re-sent unchanged keep their saved amount. Covered by `tests/Feature/Livewire/InvoiceEditPaidTest.php`
+- **A follow-up invoice from a part-invoiced order billed the whole order line again.** It is now priced from the quantity still outstanding, skips lines already invoiced in full, and the final invoice for a line bills the exact remainder, so 1.25 + 1.25 of 833.33 comes to 833.33 rather than 833.32. Covered by `tests/Feature/Services/InvoiceOrderLineRemainderTest.php`
+- **A part payment was always refused.** The Pay drawer validated the amount against a `NULL` balance and subtracted `amount_paid` twice. Reopening the drawer after a part payment also showed an empty amount
+- **New invoices and purchase orders showed "Sent" before they were sent**, and sending them never set `sent`. Covered by `tests/Feature/Livewire/DocumentSentBadgeTest.php`
+- **An invalid recipient address in the quote, invoice or PO Send drawer was a 500.** Addresses are validated (comma or semicolon separated) before the PDF is rendered, and a mail transport failure shows an error toast and keeps the drawer open. Covered by `tests/Feature/Livewire/SendEmailValidationTest.php`
+- **The quote email subject and body printed a blank reference** ("Quote  from …"). They use the quote number
+- **Purchase order "Deliver" with no address was a 500.** A delivery address is required and must be one offered. The form defaults to Pickup when the team has no delivery address (#124), and only offers addresses with a line 1 or city (#115). Covered by `tests/Feature/Livewire/PurchaseOrderDeliveryDefaultsTest.php`
+- **Orders and deliveries saved a country-only address (#115).** A blank address is no longer saved, and blanking one on edit removes it. Covered by `tests/Feature/Livewire/BlankAddressFormTest.php`
+- **Delivery line quantities were not saved on edit (#135)**, and can no longer exceed what is left on the order line. Covered by `tests/Feature/Services/DeliveryServiceTest.php`
+- **Line-item edits made just before Save could be lost (#134, #142, #146, #147).** Save sends the current rows with the request. A variation picked just before Save is priced as that variation, a price typed alongside a variation pick is kept, and quantities typed while a custom-field update is pending are no longer reverted. Covered by `tests/Feature/Livewire/ModelProductsSubmitTest.php`, `tests/Feature/Livewire/QuoteEditCustomFieldProductsTest.php` and `tests/browser/model-products-submit.spec.js`
+- **Deals created without products showed an empty products section (#139)**, and a blank product row was saved as a deal line. Covered by `tests/Feature/Livewire/DealProductsTest.php`
+- **Invalid email addresses and phone numbers were accepted** on person, organization, lead, deal, quote and order forms (`ContactEmail`, `PhoneNumber` rules). The API rejects badly formed values on those endpoints, which it does not store. Existing values are unchanged. Covered by `tests/Feature/Livewire/ContactValidationTest.php` and `tests/Feature/Rules/ContactDetailRulesTest.php`
+- **People created from a lead, deal, quote or order saved their email with no type (#144)**, which then blocked unrelated edits on the person form. The type defaults to work. Covered by `tests/Feature/Livewire/LeadContactEmailTypeTest.php`
+- **End dates earlier than start dates were accepted (#106)** for invoice due dates, quote expiry and PO delivery dates, in the forms, the API (`422`) and the legacy requests. Covered by `tests/Feature/Livewire/DocumentDateOrderTest.php`
+- **Tax rates accepted text and negative values (#104)**, and a 0% default tax rate was dropped. Rates must be 0–100. A tax rate that products still use can't be deleted (#103). Covered by `tests/Feature/Livewire/Settings/TaxRateValidationTest.php` and `tests/Feature/Livewire/Settings/TaxRateDeleteTest.php`
+- **Deleting a custom field broke creating records of a linked model (#100).** `FieldObserver` removes the field's links and values, and a migration cleans up those already left behind. Custom field defaults are initialised before binding, and grouped mode no longer renders a field twice (#113). Covered by `tests/Feature/CustomFieldDeletionTest.php` and `tests/Feature/Livewire/CustomFieldDefaultsTest.php`
+- **Board fixes.** The filter drawer's Reset button was a 500 on the lead, deal and quote boards. Card menus were cut off by the board and could be restored stuck open by Back / Forward. A card could be moved to a stage outside the board's pipeline. Board search found no contacts with encryption on. The team list's Owner filter queried a missing column. Covered by `tests/Feature/Livewire/FilterDrawerContractTest.php` and `tests/Feature/Livewire/BoardCardMenuTest.php`
+- **Table sorts on display-only columns errored**, and an unsupported sort in the URL reached `orderBy()`. Lists sort only on real columns (`SortsTable`)
+- **The generated lead, deal and quote title overwrote a title typed by hand** when the contact name changed
+- **Activity forms accepted a finish time before the start time.** Covered by `tests/Feature/Livewire/QaRegressionTest.php`
+- **Deliveries showed a blank reference and contact.** They read both from the order. Covered by `tests/Feature/Livewire/DeliveryDisplayTest.php`
+- **The monitor form's scheme selector and URL field disagreed (#143).** The URL is now built from the selected scheme plus the hostname, a pasted full `http(s)://` URL moves its scheme into the selector, and the unsupported TCP option is gone. Covered by `tests/Feature/Livewire/MonitorUrlSchemeTest.php`
+- **The Xero integrations page threw a jQuery error (#145)** and showed no organization name when connected. Covered by `tests/Feature/Livewire/XeroConnectTest.php`
+- **The product categories page failed on any re-render (#126)**, and person and other show pages raised `ucfirst(null)` deprecations (#125). The person birthday uses the `date_format` setting. Covered by `tests/Feature/Livewire/Settings/ProductCategoryIndexTest.php` and `tests/Feature/Livewire/PersonShowNullAttributesTest.php`
+- **Twelve toast messages showed raw lang keys (#112).** `tests/Feature/LangKeysExistTest.php` now fails on any lang key used in `src/` or views that is missing from `en`
+- **Invoice overpayment and a missing pipeline on a stage showed raw validation messages (#127)**
+- **The legacy Send Quote / Invoice / Purchase Order components wrote PDFs to `storage/app/private` on Laravel 11+** instead of `storage/app`
+- **The update check in `UpdateController` had no timeout.** It has one now. The version-check client is resolved from a container binding, so the test suite no longer calls `api.laravelcrm.com`. Covered by `tests/Feature/Middleware/VersionCheckClientTest.php`
+- **The invoice list search crashed** on a missing trait. Covered by `tests/Feature/Livewire/InvoiceSearchTest.php`
+- **Seeded campaign templates left placeholder braces in the preview (#137).** The editor and both renderers use `{first_name}`, but `laravelcrm:sample-data` wrote `{{first_name}}`, so the preview showed "Hello {Jane},". The seeder now writes `{key}`, and placeholders that never existed (`{{product_name}}`, `{{discount}}`, `{{order_id}}`) are replaced with plain copy. The email and SMS renderers also accept `{{key}}` and replace it whole, so records already seeded that way render correctly without a data change. The unsupported placeholders in existing demo data still show literally until you run `php artisan laravelcrm:sample-data --fresh`. Covered by `tests/Feature/Mail/CampaignPlaceholderRenderingTest.php` and `tests/Feature/Seeders/SampleDataSeederTest.php`
+- **Email campaign subjects were sent with their placeholders unreplaced.** `EmailCampaignMessage::build()` now substitutes the subject. Like the preview text, it is not HTML-escaped. This also fixes preview text being escaped twice
+- **The email campaign and template preview showed no subject and did not substitute the preview text.** The preview drawer now shows the subject, filled in with the sample recipient
+
+### Security
+- **Stored XSS in notes, task descriptions and PDF free text.** Note content and task descriptions were echoed unescaped, so a note containing `<img src=x onerror=…>` ran script for every user who opened the record. The PDF templates (also rendered on the public portal) did the same with description, terms, delivery instructions, contact details and payment instructions. All are now escaped with line breaks kept. Covered by `tests/Feature/StoredMarkupEscapedTest.php`
+
+### Removed
+- **The v1 pipeline and pipeline stage create/store routes (#107).** They rendered views v2 never shipped and returned a 500. `/crm/pipelines/create` is now a 404, along with the `StorePipelineRequest` / `StorePipelineStageRequest` classes. The pipeline stage create page is back as a v2 component (see Added)
+
 ## 2.6.0 - 2026-10-29
 
 ### Changed

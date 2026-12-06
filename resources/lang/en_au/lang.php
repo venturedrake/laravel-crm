@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'saving' => 'saving…',
+    'product_save_failed' => 'Unable to save. Your entries have been kept. Please try again.',
     'organization' => 'organization',
     'organizations' => 'organizations',
     'create_organization' => 'create organization',
@@ -39,4 +41,5 @@ return [
     // Deliveries: config laravel-crm.deliveries.delivery_expected_label picks one
     'delivery_expected' => 'delivery expected',
     'delivery_date' => 'delivery date',
+    'xero_online_invoice_link_hint' => 'This is the invoice\'s online link in Xero.',
 ];

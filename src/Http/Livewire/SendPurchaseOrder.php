@@ -72,6 +72,8 @@ class SendPurchaseOrder extends Component
 
         $pdfLocation = 'laravel-crm/'.strtolower(class_basename($this->purchaseOrder)).'/'.$this->purchaseOrder->id.'/';
 
+        // The PDF is written under storage_path('app/'), not the default disk
+        // root (storage/app/private on Laravel 11+), so create it there.
         File::ensureDirectoryExists(storage_path('app/'.$pdfLocation));
 
         $this->pdf = 'app/'.$pdfLocation.'purchase-order-'.strtolower($this->purchaseOrder->xeroPurchaseOrder->number ?? $this->purchaseOrder->_id).'.pdf';

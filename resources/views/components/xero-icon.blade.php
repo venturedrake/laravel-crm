@@ -1,0 +1,1 @@
+<img src="{{ asset('vendor/laravel-crm/img/xero-icon.png') }}" alt="Xero" title="Xero" {{ $attributes->class(['inline-block shrink-0 max-w-none', 'size-5' => ! str_contains((string) $attributes->get('class'), 'size-')]) }} />

@@ -9,6 +9,7 @@ use VentureDrake\LaravelCrm\Livewire\Products\ProductShow;
 use VentureDrake\LaravelCrm\Models\Product;
 use VentureDrake\LaravelCrm\Models\ProductPrice;
 use VentureDrake\LaravelCrm\Models\ProductVariation;
+use VentureDrake\LaravelCrm\Tests\Stubs\User;
 
 /*
  * The product form edits a product's variations as an in-memory list of rows
@@ -295,6 +296,36 @@ test('searching the product index by a variation code finds the parent product',
     $component->set('search', 'Giz');
 
     expect($component->instance()->products()->pluck('name')->all())->toBe(['Gizmo']);
+});
+
+test('searching the product index by a base product code finds the product', function () {
+    Product::create(['name' => 'QA Gadget', 'code' => 'QAG-1', 'user_owner_id' => $this->user->id]);
+    Product::create(['name' => 'Gizmo', 'code' => 'GZ-9', 'user_owner_id' => $this->user->id]);
+
+    $component = Livewire::test(ProductIndex::class);
+    $names = fn () => $component->instance()->products()->pluck('name')->all();
+
+    $component->set('search', 'QAG-1');
+    expect($names())->toBe(['QA Gadget']);
+
+    $component->set('search', 'QAG');
+    expect($names())->toBe(['QA Gadget']);
+
+    $component->set('search', 'GZ');
+    expect($names())->toBe(['Gizmo']);
+});
+
+test('a base product code match still respects the owner filter', function () {
+    $other = User::create(['name' => 'Other User', 'email' => 'other'.uniqid().'@example.com', 'password' => bcrypt('secret')]);
+
+    Product::create(['name' => 'Mine', 'code' => 'QAG-1', 'user_owner_id' => $this->user->id]);
+    Product::create(['name' => 'Theirs', 'code' => 'QAG-2', 'user_owner_id' => $other->id]);
+
+    $component = Livewire::test(ProductIndex::class)
+        ->set('search', 'QAG')
+        ->set('user_id', [$this->user->id]);
+
+    expect($component->instance()->products()->pluck('name')->all())->toBe(['Mine']);
 });
 
 /**

@@ -178,6 +178,11 @@ return [
 
     'encrypt_db_fields' => env('LARAVEL_CRM_ENCRYPT_DB_FIELDS', false),
 
+    // Use a private disk shared by all application nodes for CRM attachments.
+    'attachments' => [
+        'disk' => env('LARAVEL_CRM_ATTACHMENTS_DISK') ?: 'local',
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Front-end / User Interface
@@ -348,6 +353,24 @@ return [
     'api' => [
         'token_attempts_per_account' => env('LARAVEL_CRM_API_TOKEN_ATTEMPTS_PER_ACCOUNT', 5),
         'token_attempts_decay_seconds' => env('LARAVEL_CRM_API_TOKEN_ATTEMPTS_DECAY_SECONDS', 600),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Xero
+    |--------------------------------------------------------------------------
+    |
+    | When Xero is connected, a new invoice or purchase order is sent to Xero
+    | as part of saving it. With `require_push` on (the default) it is saved
+    | only if Xero accepts it: if Xero rejects it, or cannot be reached,
+    | nothing is saved and the form shows why. Turn it off to save the
+    | document anyway and show the reason as a warning; it is then not in
+    | Xero, and the failure is reported.
+    |
+    */
+
+    'xero' => [
+        'require_push' => env('LARAVEL_CRM_XERO_REQUIRE_PUSH', true),
     ],
 
     /*

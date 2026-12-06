@@ -8,6 +8,7 @@
             <x-mary-button
                 label="{{ ucfirst(__('laravel-crm::lang.download_sample_csv')) }}"
                 link="{{ url(route('laravel-crm.people.import.sample')) }}"
+                no-wire-navigate
                 icon="o-arrow-down-tray"
                 class="btn-sm btn-outline"
                 responsive />
@@ -185,6 +186,7 @@
                             <x-mary-button
                                 label="{{ ucfirst(__('laravel-crm::lang.download_sample_csv')) }}"
                                 link="{{ url(route('laravel-crm.people.import.sample')) }}"
+                                no-wire-navigate
                                 icon="o-arrow-down-tray"
                                 class="btn-xs btn-outline mt-1" />
                         </p>

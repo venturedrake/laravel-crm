@@ -30,7 +30,7 @@
                         @endcan
                     @endif
                     @if($purchaseOrder->xeroPurchaseOrder)
-                        <img src="/vendor/laravel-crm/img/xero-icon.png" height="30" />
+                        <x-crm-xero-icon class="size-8" />
                     @endif
                 </div>
             @endscope

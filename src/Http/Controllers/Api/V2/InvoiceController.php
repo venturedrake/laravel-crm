@@ -4,6 +4,8 @@ namespace VentureDrake\LaravelCrm\Http\Controllers\Api\V2;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use VentureDrake\LaravelCrm\Exceptions\XeroPushFailed;
 use VentureDrake\LaravelCrm\Http\Requests\Api\V2\StoreInvoiceRequest;
 use VentureDrake\LaravelCrm\Http\Requests\Api\V2\UpdateInvoiceRequest;
 use VentureDrake\LaravelCrm\Http\Resources\Api\V2\InvoiceResource;
@@ -58,11 +60,24 @@ class InvoiceController extends ApiController
 
         [$payload, $person, $organization] = $this->buildPayload($request);
 
-        $invoice = $this->invoiceService->create($payload, $person, $organization);
+        try {
+            $invoice = $this->invoiceService->create($payload, $person, $organization);
+        } catch (XeroPushFailed $e) {
+            // Nothing was saved. A 422 on `xero`, so the client can fix the
+            // invoice and send it again.
+            throw ValidationException::withMessages(['xero' => $e->getMessage()]);
+        }
 
         $invoice->refresh()->load(['ownerUser', 'person', 'organization', 'labels', 'invoiceLines.product', 'invoiceLines.productVariation']);
 
-        return (new InvoiceResource($invoice))->response()->setStatusCode(201);
+        $resource = new InvoiceResource($invoice);
+
+        // Saved, but not in Xero (`laravel-crm.xero.require_push` is off).
+        if ($warning = $this->invoiceService->xeroPushWarning()) {
+            $resource->additional(['warnings' => [$warning]]);
+        }
+
+        return $resource->response()->setStatusCode(201);
     }
 
     public function update(UpdateInvoiceRequest $request, Invoice $invoice)

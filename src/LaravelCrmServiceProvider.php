@@ -5,6 +5,7 @@ namespace VentureDrake\LaravelCrm;
 use App\Team;
 use App\User;
 use Dcblogdev\Xero\Models\XeroToken;
+use GuzzleHttp\Client;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
@@ -462,6 +463,7 @@ use VentureDrake\LaravelCrm\View\Components\PdfPreviewButton;
 use VentureDrake\LaravelCrm\View\Components\Phones;
 use VentureDrake\LaravelCrm\View\Components\RecordLink;
 use VentureDrake\LaravelCrm\View\Components\TimelineItem;
+use VentureDrake\LaravelCrm\View\Components\XeroIcon;
 use VentureDrake\LaravelCrm\View\Composers\SettingsComposer;
 
 class LaravelCrmServiceProvider extends ServiceProvider
@@ -937,6 +939,7 @@ class LaravelCrmServiceProvider extends ServiceProvider
         Blade::component('crm-pdf-preview-button', PdfPreviewButton::class);
         Blade::component('crm-get-link-button', GetLinkButton::class);
         Blade::component('crm-record-link', RecordLink::class);
+        Blade::component('crm-xero-icon', XeroIcon::class);
 
         // Livewire components
         Livewire::component('phone-edit', LivePhoneEdit::class);
@@ -1217,14 +1220,22 @@ class LaravelCrmServiceProvider extends ServiceProvider
                     $schedule->command('xero:keep-alive')
                         ->name('laravelCrmXeroKeepAlive')
                         ->everyFiveMinutes();
+                    // Products run five minutes after contacts so the two
+                    // syncs never start together. The 60-minute lock lets a
+                    // crashed run's lock expire within the hour rather than
+                    // the default 24 hours.
                     $schedule->command('laravelcrm:xero contacts')
                         ->name('laravelCrmXeroContacts')
                         ->everyTenMinutes()
-                        ->withoutOverlapping();
+                        ->withoutOverlapping(60)
+                        ->onOneServer()
+                        ->runInBackground();
                     $schedule->command('laravelcrm:xero products')
                         ->name('laravelCrmXeroProducts')
-                        ->everyTenMinutes()
-                        ->withoutOverlapping();
+                        ->cron('5-59/10 * * * *')
+                        ->withoutOverlapping(60)
+                        ->onOneServer()
+                        ->runInBackground();
                 }
             });
         }
@@ -1294,6 +1305,15 @@ class LaravelCrmServiceProvider extends ServiceProvider
         });
 
         $this->app->alias('laravel-crm.system-check', SystemCheckService::class);
+
+        // The client for the api.laravelcrm.com version check, under a key only
+        // this package uses so tests can bind an offline one. Deliberately not
+        // app(Client::class): a host app may have bound Guzzle's Client with its
+        // own default headers (auth tokens included), proxy or middleware, and
+        // none of that should ride along on our phone-home.
+        $this->app->bind('laravel-crm.version-client', function () {
+            return new Client;
+        });
 
         $this->app->register(LaravelCrmEventServiceProvider::class);
     }

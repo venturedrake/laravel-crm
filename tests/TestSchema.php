@@ -131,6 +131,8 @@ class TestSchema
             $table->string('external_id')->nullable();
             $table->string('address');
             $table->boolean('primary')->default(false);
+            $table->boolean('subscribed')->default(true);
+            $table->timestamp('unsubscribed_at')->nullable();
             $table->string('type')->default('work')->nullable();
             $table->morphs('emailable');
             $table->unsignedBigInteger('user_created_id')->nullable();
@@ -517,11 +519,14 @@ class TestSchema
             $table->datetime('start_at')->nullable();
             $table->datetime('due_at')->nullable();
             $table->datetime('completed_at')->nullable();
+            $table->boolean('reminder_email')->default(false);
+            $table->boolean('reminder_sms')->default(false);
             $table->nullableMorphs('taskable');
             $table->unsignedBigInteger('user_created_id')->nullable();
             $table->unsignedBigInteger('user_updated_id')->nullable();
             $table->unsignedBigInteger('user_deleted_id')->nullable();
             $table->unsignedBigInteger('user_restored_id')->nullable();
+            $table->unsignedBigInteger('user_owner_id')->nullable();
             $table->unsignedBigInteger('user_assigned_id')->nullable();
             $table->unsignedBigInteger('team_id')->nullable();
             $table->timestamps();
@@ -1046,6 +1051,8 @@ class TestSchema
             $table->unsignedBigInteger('team_id')->nullable();
             $table->unsignedBigInteger('organization_id')->nullable();
             $table->string('xero_id')->nullable();
+            // Xero's ContactID, which an invoice or purchase order is sent to.
+            $table->string('contact_id')->nullable();
             $table->string('name')->nullable();
             $table->string('status')->nullable();
             $table->datetime('xero_updated_at')->nullable();
@@ -1059,9 +1066,30 @@ class TestSchema
             $table->unsignedBigInteger('team_id')->nullable();
             $table->unsignedBigInteger('product_id')->nullable();
             $table->string('xero_id')->nullable();
+            $table->string('item_id')->nullable();
             $table->string('code')->nullable();
             $table->string('name')->nullable();
+            $table->boolean('inventory_tracked')->default(false);
+            $table->boolean('is_purchased')->default(false);
+            $table->integer('purchase_price')->nullable();
+            $table->string('purchase_description')->nullable();
+            $table->boolean('is_sold')->default(false);
+            $table->integer('sell_price')->nullable();
             $table->datetime('xero_updated_at')->nullable();
+            $table->timestamps();
+            $table->softDeletes();
+        });
+
+        Schema::create($prefix.'xero_people', function (Blueprint $table) {
+            $table->bigIncrements('id');
+            $table->string('external_id')->nullable();
+            $table->unsignedBigInteger('team_id')->nullable();
+            $table->unsignedBigInteger('person_id')->nullable();
+            $table->string('contact_id')->nullable();
+            $table->string('first_name')->nullable();
+            $table->string('last_name')->nullable();
+            $table->string('email')->nullable();
+            $table->boolean('is_primary')->default(false);
             $table->timestamps();
             $table->softDeletes();
         });
@@ -1098,6 +1126,8 @@ class TestSchema
             $table->string('preview_text')->nullable();
             $table->longText('body')->nullable();
             $table->unsignedBigInteger('email_template_id')->nullable();
+            $table->string('audience_type', 32)->default('all');
+            $table->json('audience_ids')->nullable();
             $table->string('status')->default('draft');
             $table->timestamp('scheduled_at')->nullable();
             $table->string('timezone')->nullable();
@@ -1136,6 +1166,16 @@ class TestSchema
             $table->unsignedInteger('clicks_count')->default(0);
             $table->timestamp('unsubscribed_at')->nullable();
             $table->text('error')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create($prefix.'email_campaign_clicks', function (Blueprint $table) {
+            $table->bigIncrements('id');
+            $table->unsignedBigInteger('email_campaign_recipient_id')->index();
+            $table->text('original_url');
+            $table->timestamp('clicked_at');
+            $table->string('ip', 64)->nullable();
+            $table->string('user_agent', 512)->nullable();
             $table->timestamps();
         });
 
@@ -1201,6 +1241,16 @@ class TestSchema
             $table->timestamp('unsubscribed_at')->nullable();
             $table->string('clicksend_message_id')->nullable();
             $table->text('error')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create($prefix.'sms_campaign_clicks', function (Blueprint $table) {
+            $table->bigIncrements('id');
+            $table->unsignedBigInteger('sms_campaign_recipient_id')->index();
+            $table->text('original_url');
+            $table->timestamp('clicked_at');
+            $table->string('ip', 64)->nullable();
+            $table->string('user_agent', 512)->nullable();
             $table->timestamps();
         });
 

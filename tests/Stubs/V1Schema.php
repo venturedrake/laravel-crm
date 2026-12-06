@@ -152,13 +152,18 @@ class V1Schema
         // ---------- strip the schema only v2 creates ----------
         foreach ([
             'chat_messages', 'chat_conversations', 'chat_visitors', 'chat_widgets',
-            'email_campaign_recipients', 'email_campaigns', 'email_templates',
-            'sms_campaign_recipients', 'sms_campaigns', 'sms_templates',
+            'email_campaign_clicks', 'email_campaign_recipients', 'email_campaigns', 'email_templates',
+            'sms_campaign_clicks', 'sms_campaign_recipients', 'sms_campaigns', 'sms_templates',
             'feature_views', 'feature_votes', 'feature_comments', 'features', 'feature_statuses',
             'monitor_checks', 'monitors', 'user_invitations',
         ] as $table) {
             Schema::drop($prefix.$table);
         }
+
+        // add_subscribed_to_laravel_crm_emails_table is v2-only and runs during the upgrade.
+        Schema::table($prefix.'emails', function (Blueprint $table) {
+            $table->dropColumn(['subscribed', 'unsubscribed_at']);
+        });
 
         // ---------- v1 names ----------
         Schema::rename($prefix.'organizations', $prefix.'organisations');

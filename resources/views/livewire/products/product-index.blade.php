@@ -26,7 +26,7 @@
     <x-mary-card shadow>
         <x-mary-table :headers="$headers" :rows="$products" :link="route('laravel-crm.products.show', ['product' => '[id]'])" with-pagination :sort-by="$sortBy" class="whitespace-nowrap">
             @scope('cell_xeroItem', $product)
-                @if($product->xeroItem)<img src="/vendor/laravel-crm/img/xero-icon.png" height="20" />@endif
+                @if($product->xeroItem)<x-crm-xero-icon />@endif
             @endscope
             @scope('cell_price', $product)
                 {{ (isset($product->getDefaultPrice()->unit_price)) ? money($product->getDefaultPrice()->unit_price ?? null, $product->getDefaultPrice()->currency) : null }}

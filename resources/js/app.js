@@ -1,4 +1,5 @@
 import './bootstrap';
+import './product-form-submit';
 import Sortable from 'sortablejs';
 import Chart from 'chart.js/auto';
 
@@ -7,6 +8,16 @@ window.Chart = Chart;
 
 import Picker from 'vanilla-picker';
 window.Picker = Picker;
+
+/*
+ * Mary's `<x-mary-input money />` calls `new Currency(...)` on init and
+ * `currency.getUnmasked()` on input/blur, but Mary does not bundle the class;
+ * it expects the host page to load it. Without it the money input throws and
+ * never pushes its value to Livewire. Importing Mary's own vendored copy keeps
+ * it in step with the installed Input markup. The file is side-effect only and
+ * assigns `window.Currency` itself.
+ */
+import '../../vendor/robsontenorio/mary/libs/currency.js';
 
 import tinymce from 'tinymce/tinymce';
 import 'tinymce/models/dom';

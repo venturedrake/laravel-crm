@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'saving' => 'در حال ذخیره…',
+    'product_save_failed' => 'ذخیره انجام نشد. اطلاعات واردشده حفظ شده است. لطفاً دوباره تلاش کنید.',
     'profile' => 'پروفایل',
     'profile_subtitle' => 'مدیریت اطلاعات حساب، رمز عبور و تنظیمات امنیتی.',
     'profile_information' => 'اطلاعات پروفایل',
@@ -777,6 +779,7 @@ return [
     'add_meeting' => 'افزودن جلسه',
     'add_lunch' => 'افزودن ناهار',
     'file_uploaded' => 'فایل آپلود شد',
+    'file_upload_failed' => 'فایل ذخیره نشد. لطفاً دوباره تلاش کنید.',
     'file_deleted' => 'فایل حذف شد',
     'team_created' => 'تیم ایجاد شد',
     'login' => 'ورود',
@@ -851,6 +854,14 @@ return [
     'sent_at' => 'ارسال شده در',
     'campaign_stored' => 'کمپین ذخیره شد',
     'campaign_sent' => 'کمپین ارسال شد',
+    'campaign_saved_as_draft' => 'کمپین به‌عنوان پیش‌نویس ذخیره شد',
+    'campaign_scheduled' => 'کمپین برنامه‌ریزی شد',
+    'campaign_sending' => 'کمپین در حال ارسال است',
+    'audience' => 'مخاطبان',
+    'all_subscribed_contacts' => 'همه مخاطبان مشترک',
+    'save_as_draft' => 'ذخیره به‌عنوان پیش‌نویس',
+    'confirm_send_now' => 'این کمپین اکنون برای :count گیرنده ارسال شود؟ این کار قابل بازگشت نیست.',
+    'no_recipients_in_audience' => 'هیچ مخاطب مشترکی با این مخاطبان مطابقت ندارد',
     'unsubscribe_confirm' => 'لغو اشتراک',
     'unsubscribe_prompt' => 'شما در حال لغو اشتراک از ایمیل‌های بازاریابی آینده هستید که به آدرس زیر ارسال می‌شوند:',
     'unsubscribed_success' => 'لغو اشتراک انجام شد',
@@ -888,6 +899,9 @@ return [
     'disconnect' => 'قطع اتصال',
     'connection_failed' => 'اتصال شکست خورد',
     'balance' => 'موجودی',
+    'amount_paid' => 'مبلغ پرداخت‌شده',
+    'part_paid' => 'پرداخت جزئی',
+    'balance_due' => 'مانده قابل پرداخت',
     'already_have_account' => 'از قبل حساب دارید؟',
     'dont_have_account' => 'حساب ندارید؟',
     'feature' => 'ویژگی',
@@ -925,6 +939,7 @@ return [
     'monitor_status_slow' => 'کند',
     'url' => 'آدرس URL',
     'website_url' => 'آدرس وب‌سایت',
+    'monitor_url_hint' => 'نام میزبان و مسیر اختیاری، مثلاً example.com/health. پروتکل از انتخابگر گرفته می‌شود.',
     'friendly_name' => 'نام مستعار',
     'friendly_name_hint' => 'اگر نام مستعار مشخص کنید، به جای URL نمایش می‌دهیم.',
     'method_hint' => 'از کدام متد درخواست HTTP استفاده شود.',
@@ -970,4 +985,13 @@ return [
     'feature_comment_posted_intro_owner' => 'یک نظر جدید در ویژگی شما ثبت شده است.',
     'feature_comment_posted_intro_admin' => 'یک نظر جدید در یک ویژگی ثبت شده است.',
     'view_feature' => 'مشاهده ویژگی',
+
+    // Pushing a new invoice or purchase order to Xero
+    'xero_push_not_saved' => ':document ذخیره نشد. :reason',
+    'xero_push_saved_warning' => ':document ذخیره شد، اما به Xero ارسال نشد. :reason',
+    'xero_push_rejected' => 'Xero آن را رد کرد: :reason',
+    'xero_push_failed' => 'هنگام ارسال به Xero مشکلی پیش آمد. اتصال Xero را بررسی کنید.',
+    'xero_organization_missing' => 'Xero برای :document به یک مخاطب نیاز دارد. سازمانی را انتخاب کنید که به یک مخاطب Xero پیوند داده شده باشد.',
+    'xero_contact_missing' => ':name به یک مخاطب Xero پیوند داده نشده است. ابتدا همگام‌سازی مخاطبان Xero را اجرا کنید یا آن را پیوند دهید.',
+    'xero_online_invoice_link_hint' => 'این پیوند آنلاین فاکتور در Xero است.',
 ];

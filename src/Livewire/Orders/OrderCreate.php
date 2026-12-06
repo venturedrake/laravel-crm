@@ -59,17 +59,12 @@ class OrderCreate extends Component
                     $this->person_id = $quote->person ? $quote->person->id : null;
                     $this->person_name = $quote->person ? $quote->person->name : null;
                     $this->title = $quote->title;
+                    $this->reference = $quote->reference;
                     $this->description = $quote->description;
                     $this->amount = $quote->amount / 100;
                     $this->currency = $quote->currency;
 
-                    if ($address = $quote->organization?->getBillingAddress()) {
-                        $addressIds[] = $address->id;
-                    }
-
-                    if ($address = $quote->organization?->getShippingAddress()) {
-                        $addressIds[] = $address->id;
-                    }
+                    $this->prefillAddressesFrom($quote->organization);
                 }
                 break;
 
@@ -92,6 +87,48 @@ class OrderCreate extends Component
 
         if (request()->has('stage')) {
             $this->pipeline_stage_id = request()->stage;
+        }
+    }
+
+    /**
+     * Fill the billing and shipping slots from the organization's addresses
+     * of the same type, preferring its primary one. Only the form is filled:
+     * the id stays null, so saving gives the order its own address rows and
+     * the organization's are never linked or changed.
+     *
+     * The `address` label is not copied. It is a formatted copy of the lines,
+     * so it would go stale as soon as a line is edited here; left empty, the
+     * order's address is shown from its own lines.
+     */
+    protected function prefillAddressesFrom(?Organization $organization): void
+    {
+        if (! $organization) {
+            return;
+        }
+
+        foreach (['billing', 'shipping'] as $slot) {
+            // Null when the address types have not been seeded.
+            $typeId = $this->addresses[$slot]['address_type_id'] ?? null;
+
+            if (! $typeId) {
+                continue;
+            }
+
+            $address = $organization->addresses()
+                ->where('address_type_id', $typeId)
+                ->orderByDesc('primary')
+                ->orderBy('id')
+                ->first();
+
+            if (! $address) {
+                continue;
+            }
+
+            foreach (['contact', 'phone', 'line1', 'line2', 'line3', 'city', 'state', 'code'] as $field) {
+                $this->addresses[$slot][$field] = $address->{$field};
+            }
+
+            $this->addresses[$slot]['country'] = $address->country ?: $this->addresses[$slot]['country'];
         }
     }
 

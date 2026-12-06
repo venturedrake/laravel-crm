@@ -40,7 +40,7 @@ trait HasDealCommon
 
     public $email;
 
-    public $email_type;
+    public $email_type = 'work';
 
     public $organization_id;
 
@@ -78,7 +78,7 @@ trait HasDealCommon
 
     public $user_owner_id;
 
-    public array $products;
+    public array $products = [];
 
     protected function customFieldsModel(): string
     {

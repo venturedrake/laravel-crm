@@ -8,6 +8,7 @@ use Illuminate\Queue\SerializesModels;
 use VentureDrake\LaravelCrm\Models\AddressType;
 use VentureDrake\LaravelCrm\Models\EmailCampaignRecipient;
 use VentureDrake\LaravelCrm\Models\Setting;
+use VentureDrake\LaravelCrm\Support\CampaignClickLink;
 
 use function VentureDrake\LaravelCrm\Http\Helpers\AddressLine\addressSingleLine;
 
@@ -50,18 +51,16 @@ class EmailCampaignMessage extends Mailable
             'company_name' => config('app.name'),
         ];
 
-        $substitute = fn ($text) => preg_replace_callback('/\{(\w+)\}/', function ($m) use ($textData) {
-            return array_key_exists($m[1], $textData) ? e($textData[$m[1]]) : $m[0];
-        }, $text);
+        $bodyContent = $this->rewriteLinks(self::substitutePlaceholders($campaign->body ?? '', $textData));
 
-        $bodyContent = $this->rewriteLinks($substitute($campaign->body));
-
+        // Preview text is escaped by wrapInShell and the subject is a plain-text
+        // header, so neither is HTML-escaped here.
         $rendered = self::wrapInShell(
             $bodyContent,
             self::resolveLogoHtml(),
             self::resolveAddressLine($campaign->team_id),
             $unsubscribeUrl,
-            $substitute($campaign->preview_text ?? '')
+            self::substitutePlaceholders($campaign->preview_text ?? '', $textData, false)
         );
 
         $rendered = self::appendTrackingPixel($rendered, $trackingPixelUrl);
@@ -69,7 +68,7 @@ class EmailCampaignMessage extends Mailable
         $from = config('mail.from.address');
         $fromName = config('mail.from.name');
 
-        $mailable = $this->subject($campaign->subject)
+        $mailable = $this->subject(self::substitutePlaceholders($campaign->subject ?? '', $textData, false))
             ->to($this->recipient->address)
             ->html($rendered);
 
@@ -87,40 +86,69 @@ class EmailCampaignMessage extends Mailable
         return preg_replace_callback('/<a\s+([^>]*?)(?<=\s)href=(["\'])(.*?)\2([^>]*)>/i', function ($matches) use ($token) {
             $before = $matches[1];
             $quote = $matches[2];
-            $url = $matches[3];
+            $url = html_entity_decode($matches[3], ENT_QUOTES | ENT_HTML5, 'UTF-8');
             $after = $matches[4];
 
             if (str_starts_with($url, 'mailto:') || str_starts_with($url, '#')) {
                 return $matches[0];
             }
 
-            $trackingUrl = route('laravel-crm.email-tracking.click', ['token' => $token]).'?u='.self::base64UrlEncode($url);
+            $trackingUrl = CampaignClickLink::signedUrl('laravel-crm.email-tracking.click', $token, $url);
 
-            return '<a '.$before.'href='.$quote.$trackingUrl.$quote.$after.'>';
+            return '<a '.$before.'href='.$quote.e($trackingUrl).$quote.$after.'>';
         }, $html);
+    }
+
+    /**
+     * Replace `{key}` placeholders with values from $data. The Mustache-style
+     * `{{key}}` form is also accepted (and replaced whole, braces included) so
+     * templates written that way still render cleanly. Unknown keys are left
+     * untouched.
+     */
+    public static function substitutePlaceholders(string $text, array $data, bool $escape = true): string
+    {
+        return preg_replace_callback('/\{\{\s*(\w+)\s*\}\}|\{(\w+)\}/', function ($m) use ($data, $escape) {
+            $key = ($m[1] ?? '') !== '' ? $m[1] : $m[2];
+
+            if (! array_key_exists($key, $data)) {
+                return $m[0];
+            }
+
+            return $escape ? e($data[$key]) : (string) $data[$key];
+        }, $text);
     }
 
     public static function renderPreview(string $body, string $previewText = '', ?int $teamId = null): string
     {
-        $sampleData = [
+        $sampleData = self::sampleData();
+
+        return self::wrapInShell(
+            self::substitutePlaceholders($body, $sampleData),
+            self::resolveLogoHtml(),
+            self::resolveAddressLine($teamId),
+            '#',
+            self::substitutePlaceholders($previewText, $sampleData, false)
+        );
+    }
+
+    /**
+     * The subject line as the preview recipient would see it. Not HTML-escaped;
+     * Blade escapes it on output.
+     */
+    public static function renderPreviewSubject(string $subject): string
+    {
+        return self::substitutePlaceholders($subject, self::sampleData(), false);
+    }
+
+    private static function sampleData(): array
+    {
+        return [
             'first_name' => 'Jane',
             'last_name' => 'Smith',
             'full_name' => 'Jane Smith',
             'email' => 'jane.smith@example.com',
             'company_name' => config('app.name'),
         ];
-
-        $bodyContent = preg_replace_callback('/\{(\w+)\}/', function ($m) use ($sampleData) {
-            return array_key_exists($m[1], $sampleData) ? e($sampleData[$m[1]]) : $m[0];
-        }, $body);
-
-        return self::wrapInShell(
-            $bodyContent,
-            self::resolveLogoHtml(),
-            self::resolveAddressLine($teamId),
-            '#',
-            $previewText
-        );
     }
 
     private static function wrapInShell(string $body, string $logoHtml, string $addressLine, string $unsubscribeUrl, string $previewText = ''): string
@@ -206,11 +234,6 @@ HTML;
         }
 
         return $html.$pixel;
-    }
-
-    private static function base64UrlEncode(string $value): string
-    {
-        return rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
     }
 
     private static function resolveLogoHtml(): string

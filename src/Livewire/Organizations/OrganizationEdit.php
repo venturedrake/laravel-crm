@@ -23,7 +23,9 @@ class OrganizationEdit extends Component
         $this->industry_id = $this->organization->industry_id;
         $this->timezone_id = $this->organization->timezone_id;
         $this->number_of_employees = $this->organization->number_of_employees;
-        $this->annual_revenue = $this->organization->annual_revenue / 100;
+        $this->annual_revenue = $this->organization->annual_revenue !== null
+            ? $this->organization->annual_revenue / 100
+            : null;
         $this->linkedin = $this->organization->linkedin;
         $this->description = $this->organization->description;
         $this->labels = $this->organization->labels()->pluck('id')->toArray();
@@ -35,7 +37,7 @@ class OrganizationEdit extends Component
             foreach ($this->organization->phones as $phone) {
                 $this->phones[] = [
                     'id' => $phone->id,
-                    'type' => $phone->type,
+                    'type' => $phone->type ?: 'mobile',
                     'number' => $phone->number,
                     'primary' => $phone->primary,
                 ];
@@ -48,7 +50,7 @@ class OrganizationEdit extends Component
             foreach ($this->organization->emails as $email) {
                 $this->emails[] = [
                     'id' => $email->id,
-                    'type' => $email->type,
+                    'type' => $email->type ?: 'work',
                     'address' => $email->address,
                     'primary' => $email->primary,
                     'subscribed' => $email->subscribed,

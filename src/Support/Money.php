@@ -38,4 +38,33 @@ class Money
 
         return (int) round(self::toFloat($value) * 100);
     }
+
+    /**
+     * The currency picked in CRM General Settings, falling back to the
+     * package config. Use this rather than a model's `currency` attribute
+     * for records (such as organizations) that have no currency column.
+     */
+    public static function crmCurrency(): string
+    {
+        return (string) app('laravel-crm.settings')->get('currency', config('laravel-crm.currency', 'USD'));
+    }
+
+    /**
+     * The display symbol for a currency in the current locale, e.g. "A$" for
+     * AUD or "€" for EUR. Defaults to the CRM currency. Falls back to the ISO
+     * code when intl is unavailable or has no symbol for the code.
+     */
+    public static function currencySymbol(?string $currency = null): string
+    {
+        $code = strtoupper($currency ?: self::crmCurrency());
+
+        if (! class_exists(\NumberFormatter::class)) {
+            return $code;
+        }
+
+        $formatter = new \NumberFormatter(app()->getLocale().'@currency='.$code, \NumberFormatter::CURRENCY);
+        $symbol = $formatter->getSymbol(\NumberFormatter::CURRENCY_SYMBOL);
+
+        return is_string($symbol) && $symbol !== '' ? $symbol : $code;
+    }
 }
