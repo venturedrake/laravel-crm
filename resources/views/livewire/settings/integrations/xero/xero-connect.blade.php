@@ -12,7 +12,7 @@
                     <span>You are connected to the Xero organization <strong>{{ $tenantName }}</strong>.</span>
                 </div>
                 <hr />
-                <x-mary-button label="Disconnect Xero" link="{{ route('laravel-crm.integrations.xero.disconnect')  }}" class="btn btn-success btn-outline" />
+                <x-mary-button label="Disconnect Xero" link="{{ route('laravel-crm.integrations.xero.disconnect')  }}" no-wire-navigate class="btn btn-success btn-outline" />
                 <hr />
                 <h3>Settings</h3>
                 <form wire:submit.prevent="updateSettings">
@@ -33,7 +33,7 @@
                     <span>The Xero integration needs the <code>dcblogdev/laravel-xero</code> package, which is not installed. Run <code>composer require dcblogdev/laravel-xero</code> to enable it. Note that package caps Guzzle at <code>^7</code>, so it will hold your app back from Guzzle 8.</span>
                 </div>
             @else
-                <x-mary-button label="Connect to Xero" link="{{ route('laravel-crm.integrations.xero.connect') }}" class="btn btn-outline" />
+                <x-mary-button label="Connect to Xero" link="{{ route('laravel-crm.integrations.xero.connect') }}" no-wire-navigate class="btn btn-outline" />
             @endif
         </div>
     </x-laravel-crm::integration-tabs>
