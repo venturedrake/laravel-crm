@@ -47,6 +47,7 @@ use VentureDrake\LaravelCrm\Models\XeroPurchaseOrder;
 use VentureDrake\LaravelCrm\Services\InvoiceService;
 use VentureDrake\LaravelCrm\Services\PurchaseOrderService;
 use VentureDrake\LaravelCrm\Support\TransactionRollback;
+use VentureDrake\LaravelCrm\Tests\Stubs\User;
 
 /**
  * Stands in for the Xero facade. Records every call, and creates documents
@@ -300,27 +301,55 @@ test('an invoice Xero rejects is not saved, and the reason is Xero\'s', function
     expectNothingSaved();
 });
 
-test('the invoice form rolls back a new contact and custom fields when Xero rejects it', function () {
+test('the invoice form rolls back a new contact and custom fields when Xero rejects it, and keeps what was entered', function () {
     $this->xero->createFailure = RecordingXero::rejection('Account code 200 is not a valid code.');
+    $lines = [xeroLine($this->widget, ['quantity' => 3, 'amount' => '30.00', 'comments' => 'Kept'])];
 
-    expect(fn () => Livewire::test(XeroPushInvoiceCreate::class)
+    Livewire::test(XeroPushInvoiceCreate::class)
         ->set('person_name', 'New Person')
         ->set('organization_id', $this->linked->id)
         ->set('organization_name', $this->linked->name)
         ->set('fields', [$this->projectCode->id => 'P-1'])
-        ->call('saveWithProducts', ['products' => [xeroLine($this->widget)]])
-    )->toThrow(XeroPushFailed::class, 'Account code 200 is not a valid code.');
+        ->call('saveWithProducts', ['products' => $lines])
+        ->assertHasErrors('xero')
+        ->assertNoRedirect()
+        ->assertSet('products', $lines)
+        ->assertSet('person_name', 'New Person')
+        ->assertSet('fields', [$this->projectCode->id => 'P-1'])
+        ->tap(fn ($component) => expect($component->errors()->first('xero'))
+            ->toBe("The invoice wasn't saved. Xero rejected it: Account code 200 is not a valid code."));
 
     expectNothingSaved();
     expect(Person::count())->toBe(0);
 });
 
+test('the invoice form clears Xero\'s reason once a retry is saved', function () {
+    $this->xero->createFailure = RecordingXero::rejection('Nope');
+
+    $component = Livewire::test(XeroPushInvoiceCreate::class)
+        ->set('organization_id', $this->linked->id)
+        ->set('organization_name', $this->linked->name)
+        ->call('saveWithProducts', ['products' => [xeroLine($this->widget)]])
+        ->assertHasErrors('xero');
+
+    $this->xero->createFailure = null;
+
+    $component->call('saveWithProducts', ['products' => [xeroLine($this->widget)]])
+        ->assertHasNoErrors()
+        ->assertRedirect(route('laravel-crm.invoices.index'));
+
+    expect(Invoice::count())->toBe(1)
+        ->and(XeroInvoice::count())->toBe(1);
+});
+
 test('an invoice for an organization with no Xero contact is refused before Xero is called', function () {
-    expect(fn () => Livewire::test(XeroPushInvoiceCreate::class)
+    Livewire::test(XeroPushInvoiceCreate::class)
         ->set('organization_name', 'Brand New Co')
         ->set('fields', [$this->projectCode->id => 'P-1'])
         ->call('saveWithProducts', ['products' => [xeroLine($this->widget)]])
-    )->toThrow(XeroPushFailed::class, "Brand New Co isn't linked to a Xero contact.");
+        ->assertHasErrors('xero')
+        ->tap(fn ($component) => expect($component->errors()->first('xero'))
+            ->toBe("The invoice wasn't saved. Brand New Co isn't linked to a Xero contact. Run the Xero contact sync or link it first."));
 
     expectNothingSaved();
     expect(Organization::where('name', 'Brand New Co')->exists())->toBeFalse()
@@ -413,9 +442,9 @@ test('an invoice from an order that Xero rejects leaves the order line uninvoice
 
     $this->xero->createFailure = RecordingXero::rejection('Nope');
 
-    expect(fn () => Livewire::test(XeroPushInvoiceCreate::class, ['fromModelType' => 'order', 'fromModelId' => $order->id])
+    Livewire::test(XeroPushInvoiceCreate::class, ['fromModelType' => 'order', 'fromModelId' => $order->id])
         ->call('saveWithProducts', ['products' => [xeroLine($this->widget, ['order_product_id' => $orderProduct->id, 'quantity' => 4, 'amount' => '40.00'])]])
-    )->toThrow(XeroPushFailed::class);
+        ->assertHasErrors('xero');
 
     expect(InvoiceLine::count())->toBe(0)
         ->and($orderProduct->fresh()->invoiceRemainder())->toBe($before)
@@ -444,14 +473,18 @@ test('a purchase order Xero accepts is saved with its Xero record', function () 
 test('a purchase order Xero rejects is not saved, and the reason is Xero\'s', function () {
     $this->xero->createFailure = RecordingXero::rejection("Item code 'ADM-179' is not valid");
 
-    expect(fn () => Livewire::test(XeroPushPurchaseOrderCreate::class)
+    Livewire::test(XeroPushPurchaseOrderCreate::class)
         ->set('person_name', 'New Person')
         ->set('organization_id', $this->linked->id)
         ->set('organization_name', $this->linked->name)
         ->set('delivery_type', 'pickup')
         ->set('fields', [$this->projectCode->id => 'P-1'])
         ->call('saveWithProducts', ['products' => [xeroLine($this->adminFee)]])
-    )->toThrow(XeroPushFailed::class, "The purchase order wasn't saved. Xero rejected it: Item code 'ADM-179' is not valid.");
+        ->assertHasErrors('xero')
+        ->tap(fn ($component) => expect($component->errors()->first('xero'))
+            ->toBe("The purchase order wasn't saved. Xero rejected it: Item code 'ADM-179' is not valid."))
+        ->assertNoRedirect()
+        ->assertSet('products', [xeroLine($this->adminFee)]);
 
     expectNothingSaved();
     expect(Person::count())->toBe(0);
@@ -504,17 +537,110 @@ test('the invoices setting does not switch off purchase orders', function () {
 });
 
 test('the legacy purchase order form leaves no organization behind when Xero refuses it', function () {
-    $this->post(route('laravel-crm.purchase-orders.store'), [
-        'organization_name' => 'Legacy New Co',
-        'issue_date' => now()->format(app('laravel-crm.settings')->get('date_format', 'Y/m/d')),
-        'currency' => 'USD',
-        'delivery_type' => 'pickup',
-        'products' => [xeroLine($this->widget)],
-    ]);
+    Setting::updateOrCreate(['name' => 'date_format'], ['value' => 'Y-m-d']);
+
+    $this->from(route('laravel-crm.purchase-orders.create'))
+        ->post(route('laravel-crm.purchase-orders.store'), [
+            'organization_name' => 'Legacy New Co',
+            'issue_date' => '2026-12-06',
+            'currency' => 'USD',
+            'delivery_type' => 'pickup',
+            'products' => [xeroLine($this->widget)],
+        ])
+        ->assertRedirect(route('laravel-crm.purchase-orders.create'))
+        ->assertSessionHasErrors(['xero' => "The purchase order wasn't saved. Legacy New Co isn't linked to a Xero contact. Run the Xero contact sync or link it first."])
+        ->assertSessionHasInput('organization_name', 'Legacy New Co');
 
     expectNothingSaved();
     expect(Organization::where('name', 'Legacy New Co')->exists())->toBeFalse()
         ->and($this->xero->calls)->toBe([]);
+});
+
+test('the legacy purchase order form saves a purchase order Xero accepts', function () {
+    Setting::updateOrCreate(['name' => 'date_format'], ['value' => 'Y-m-d']);
+
+    $this->post(route('laravel-crm.purchase-orders.store'), [
+        'organization_name' => $this->linked->name,
+        'organization_id' => $this->linked->id,
+        'issue_date' => '2026-12-06',
+        'currency' => 'USD',
+        'delivery_type' => 'pickup',
+        'products' => [xeroLine($this->widget)],
+    ])->assertSessionHasNoErrors()->assertRedirect(route('laravel-crm.purchase-orders.index'));
+
+    expect(PurchaseOrder::count())->toBe(1)
+        ->and(XeroPurchaseOrder::count())->toBe(1);
+});
+
+/*
+ * The API
+ */
+
+function xeroApiHeaders(): array
+{
+    $user = User::create([
+        'name' => 'Xero API User', 'email' => 'xero-api-'.uniqid().'@example.com', 'password' => bcrypt('secret'), 'crm_access' => true,
+    ]);
+
+    return ['Authorization' => 'Bearer '.$user->createToken('xero-api')->plainTextToken, 'Accept' => 'application/json'];
+}
+
+function postXeroApiInvoice($test, Organization $organization, Product $product)
+{
+    return $test->withHeaders(xeroApiHeaders())->postJson('/crm/api/v2/invoices', [
+        'reference' => 'API-1',
+        'currency' => 'USD',
+        'issue_date' => '2026-12-06T00:00:00Z',
+        'due_date' => '2026-12-20T00:00:00Z',
+        'organization_id' => $organization->external_id,
+        'line_items' => [[
+            'product_id' => $product->external_id, 'quantity' => 1, 'unit_price' => 10.00, 'amount' => 10.00,
+        ]],
+    ]);
+}
+
+test('the API answers a Xero rejection with a 422 on xero, and saves nothing', function () {
+    $this->xero->createFailure = RecordingXero::rejection("Item code 'ADM-179' is not valid");
+
+    postXeroApiInvoice($this, $this->linked, $this->adminFee->refresh())
+        ->assertStatus(422)
+        ->assertJsonPath('errors.xero.0', "The invoice wasn't saved. Xero rejected it: Item code 'ADM-179' is not valid.");
+
+    expectNothingSaved();
+});
+
+test('the API creates an invoice Xero accepts', function () {
+    postXeroApiInvoice($this, $this->linked, $this->widget->refresh())->assertCreated();
+
+    expect(XeroInvoice::count())->toBe(1);
+});
+
+/*
+ * The real form view
+ */
+
+test('the invoice form shows Xero\'s reason next to Save', function () {
+    $this->xero->createFailure = RecordingXero::rejection("Item code 'ADM-179' is not valid");
+
+    Livewire::test(InvoiceCreate::class)
+        ->assertDontSeeHtml('data-xero-push-error')
+        ->set('organization_id', $this->linked->id)
+        ->set('organization_name', $this->linked->name)
+        ->call('saveWithProducts', ['products' => [xeroLine($this->adminFee)]])
+        ->assertSeeHtml('data-xero-push-error')
+        ->assertSee("The invoice wasn't saved. Xero rejected it: Item code 'ADM-179' is not valid.");
+});
+
+test('the purchase order form shows Xero\'s reason next to Save', function () {
+    $this->xero->createFailure = RecordingXero::rejection("Item code 'ADM-179' is not valid");
+
+    Livewire::test(PurchaseOrderCreate::class)
+        ->set('organization_id', $this->linked->id)
+        ->set('organization_name', $this->linked->name)
+        ->set('delivery_type', 'pickup')
+        ->call('saveWithProducts', ['products' => [xeroLine($this->adminFee)]])
+        ->assertSeeHtml('data-xero-push-error')
+        ->assertSee("The purchase order wasn't saved. Xero rejected it: Item code 'ADM-179' is not valid.");
 });
 
 /*

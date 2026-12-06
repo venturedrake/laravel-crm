@@ -5,6 +5,7 @@ namespace VentureDrake\LaravelCrm\Livewire\PurchaseOrders;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
+use VentureDrake\LaravelCrm\Exceptions\XeroPushFailed;
 use VentureDrake\LaravelCrm\Livewire\PurchaseOrders\Traits\HasPurchaseOrderCommon;
 use VentureDrake\LaravelCrm\Livewire\Traits\HasOrganizationSuggest;
 use VentureDrake\LaravelCrm\Livewire\Traits\HasPersonSuggest;
@@ -74,6 +75,9 @@ class PurchaseOrderCreate extends Component
 
     public function save()
     {
+        // A Xero refusal from the last attempt is stale once it is retried.
+        $this->resetErrorBag('xero');
+
         $this->authorize('create', PurchaseOrder::class);
 
         $this->validate();
@@ -83,25 +87,34 @@ class PurchaseOrderCreate extends Component
 
         // One transaction, so a failure part-way - in the service or in
         // the custom fields - leaves no contact, document or lines behind.
-        DB::transaction(function () use ($request) {
-            if ($this->person_name && ! $this->person_id) {
-                $person = $this->personService->createFromRelated($request);
-            } elseif ($this->person_id) {
-                $person = Person::find($this->person_id);
-            }
+        // Xero refusing the document rolls all of it back. The reason goes
+        // next to Save, and returning normally keeps what was entered -
+        // lines included - for the user to fix and save again.
+        try {
+            DB::transaction(function () use ($request) {
+                if ($this->person_name && ! $this->person_id) {
+                    $person = $this->personService->createFromRelated($request);
+                } elseif ($this->person_id) {
+                    $person = Person::find($this->person_id);
+                }
 
-            if ($this->organization_name && ! $this->organization_id) {
-                $organization = $this->organizationService->createFromRelated($request);
-            } elseif ($this->organization_id) {
-                $organization = Organization::find($this->organization_id);
-            }
+                if ($this->organization_name && ! $this->organization_id) {
+                    $organization = $this->organizationService->createFromRelated($request);
+                } elseif ($this->organization_id) {
+                    $organization = Organization::find($this->organization_id);
+                }
 
-            $this->personService->linkToOrganization($person ?? null, $organization ?? null);
+                $this->personService->linkToOrganization($person ?? null, $organization ?? null);
 
-            $purchaseOrder = $this->purchaseOrderService->create($request, $person ?? null, $organization ?? null);
+                $purchaseOrder = $this->purchaseOrderService->create($request, $person ?? null, $organization ?? null);
 
-            $this->saveCustomFields($purchaseOrder);
-        });
+                $this->saveCustomFields($purchaseOrder);
+            });
+        } catch (XeroPushFailed $e) {
+            $this->addError('xero', $e->getMessage());
+
+            return;
+        }
 
         $this->success(
             ucfirst(trans('laravel-crm::lang.purchase_order_created')),
