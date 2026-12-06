@@ -17,8 +17,11 @@
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Psr7\Request as PsrRequest;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Facade;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use VentureDrake\LaravelCrm\Exceptions\XeroPushFailed;
@@ -43,6 +46,7 @@ use VentureDrake\LaravelCrm\Models\XeroItem;
 use VentureDrake\LaravelCrm\Models\XeroPurchaseOrder;
 use VentureDrake\LaravelCrm\Services\InvoiceService;
 use VentureDrake\LaravelCrm\Services\PurchaseOrderService;
+use VentureDrake\LaravelCrm\Support\TransactionRollback;
 
 /**
  * Stands in for the Xero facade. Records every call, and creates documents
@@ -162,6 +166,26 @@ class XeroPushPurchaseOrderCreate extends PurchaseOrderCreate
     }
 }
 
+/**
+ * Forms whose custom-field save fails after the service has pushed the
+ * document to Xero.
+ */
+class XeroPushFailingFieldsInvoiceCreate extends XeroPushInvoiceCreate
+{
+    protected function saveCustomFields($model): void
+    {
+        throw new RuntimeException('custom fields failed');
+    }
+}
+
+class XeroPushFailingFieldsPurchaseOrderCreate extends XeroPushPurchaseOrderCreate
+{
+    protected function saveCustomFields($model): void
+    {
+        throw new RuntimeException('custom fields failed');
+    }
+}
+
 function fakeXero(bool $connected = true): RecordingXero
 {
     $xero = new RecordingXero($connected);
@@ -201,6 +225,10 @@ beforeEach(function () {
     }
 
     $this->xero = fakeXero();
+});
+
+afterEach(function () {
+    TransactionRollback::forceFallback(false);
 });
 
 function xeroLine(Product $product, array $overrides = []): array
@@ -487,4 +515,155 @@ test('the legacy purchase order form leaves no organization behind when Xero ref
     expectNothingSaved();
     expect(Organization::where('name', 'Legacy New Co')->exists())->toBeFalse()
         ->and($this->xero->calls)->toBe([]);
+});
+
+/*
+ * A rollback after Xero accepted the document takes it back out of Xero.
+ */
+
+function xeroCallsNamed(RecordingXero $xero, string $name): array
+{
+    return array_values(array_filter($xero->calls, fn ($call) => $call[0] === $name));
+}
+
+test('an invoice Xero accepted is voided there when the form\'s custom fields fail', function () {
+    expect(fn () => Livewire::test(XeroPushFailingFieldsInvoiceCreate::class)
+        ->set('organization_id', $this->linked->id)
+        ->set('organization_name', $this->linked->name)
+        ->call('saveWithProducts', ['products' => [xeroLine($this->widget)]])
+    )->toThrow(RuntimeException::class, 'custom fields failed');
+
+    expectNothingSaved();
+    expect(xeroCallsNamed($this->xero, 'invoices.update'))->toBe([
+        ['invoices.update', 'xero-invoice-1', ['Status' => 'VOIDED']],
+    ]);
+});
+
+test('a purchase order Xero accepted is deleted there when the form\'s custom fields fail', function () {
+    expect(fn () => Livewire::test(XeroPushFailingFieldsPurchaseOrderCreate::class)
+        ->set('organization_id', $this->linked->id)
+        ->set('organization_name', $this->linked->name)
+        ->set('delivery_type', 'pickup')
+        ->call('saveWithProducts', ['products' => [xeroLine($this->widget)]])
+    )->toThrow(RuntimeException::class, 'custom fields failed');
+
+    expectNothingSaved();
+    expect(xeroCallsNamed($this->xero, 'post'))->toBe([
+        ['post', 'PurchaseOrders', $this->xero->calls[0][2]],
+        ['post', 'PurchaseOrders/xero-po-1', ['Status' => 'DELETED']],
+    ]);
+});
+
+test('an invoice is voided in Xero when its Xero record cannot be saved', function () {
+    Event::listen('eloquent.creating: '.XeroInvoice::class, function () {
+        throw new RuntimeException('mirror row failed');
+    });
+
+    expect(fn () => createInvoice($this->linked, [xeroLine($this->widget)]))
+        ->toThrow(RuntimeException::class, 'mirror row failed');
+
+    expectNothingSaved();
+    expect(xeroCallsNamed($this->xero, 'invoices.update'))->toHaveCount(1);
+});
+
+test('a purchase order is deleted in Xero when its Xero record cannot be saved', function () {
+    Event::listen('eloquent.creating: '.XeroPurchaseOrder::class, function () {
+        throw new RuntimeException('mirror row failed');
+    });
+
+    expect(fn () => createPurchaseOrder($this->linked, [xeroLine($this->widget)]))
+        ->toThrow(RuntimeException::class, 'mirror row failed');
+
+    expect(PurchaseOrder::withTrashed()->count())->toBe(0)
+        ->and(end($this->xero->calls))->toBe(['post', 'PurchaseOrders/xero-po-1', ['Status' => 'DELETED']]);
+});
+
+test('a void that fails is logged and reported, and the original error still surfaces', function () {
+    Exceptions::fake();
+    Log::spy();
+
+    $this->xero->voidFailure = new Exception('Server error: 503 Service Unavailable');
+
+    expect(fn () => DB::transaction(function () {
+        createInvoice($this->linked, [xeroLine($this->widget)]);
+
+        throw new RuntimeException('the outer save failed');
+    }))->toThrow(RuntimeException::class, 'the outer save failed');
+
+    expectNothingSaved();
+    Exceptions::assertReported(fn (Exception $e) => $e === $this->xero->voidFailure);
+    Log::shouldHaveReceived('error')->once()->withArgs(fn (string $message, array $context) => str_contains($message, 'xero-invoice-1')
+        && str_contains($message, 'VOIDED')
+        && $context['xero_id'] === 'xero-invoice-1'
+        && $context['crm_number'] !== '');
+});
+
+test('a committed invoice is never voided, even when a later transaction rolls back', function () {
+    createInvoice($this->linked, [xeroLine($this->widget)]);
+
+    expect(fn () => DB::transaction(fn () => throw new RuntimeException('unrelated')))->toThrow(RuntimeException::class);
+
+    expect(Invoice::count())->toBe(1)
+        ->and(xeroCallsNamed($this->xero, 'invoices.update'))->toBe([]);
+});
+
+/*
+ * The same on Laravel 11 and early 12, which have no DB::afterRollBack():
+ * TransactionRollback falls back to the transaction events.
+ */
+
+test('without afterRollBack, an invoice committed into an outer transaction is voided when that rolls back', function () {
+    TransactionRollback::forceFallback();
+
+    expect(fn () => DB::transaction(function () {
+        createInvoice($this->linked, [xeroLine($this->widget)]);
+
+        throw new RuntimeException('the outer save failed');
+    }))->toThrow(RuntimeException::class, 'the outer save failed');
+
+    expectNothingSaved();
+    expect(xeroCallsNamed($this->xero, 'invoices.update'))->toBe([
+        ['invoices.update', 'xero-invoice-1', ['Status' => 'VOIDED']],
+    ]);
+});
+
+test('without afterRollBack, a rollback inside the service voids the invoice', function () {
+    TransactionRollback::forceFallback();
+
+    Event::listen('eloquent.creating: '.XeroInvoice::class, function () {
+        throw new RuntimeException('mirror row failed');
+    });
+
+    expect(fn () => createInvoice($this->linked, [xeroLine($this->widget)]))->toThrow(RuntimeException::class);
+
+    expect(xeroCallsNamed($this->xero, 'invoices.update'))->toHaveCount(1);
+});
+
+test('without afterRollBack, a committed invoice is never voided', function () {
+    TransactionRollback::forceFallback();
+
+    DB::transaction(fn () => createInvoice($this->linked, [xeroLine($this->widget)]));
+    createInvoice($this->linked, [xeroLine($this->widget)]);
+
+    expect(fn () => DB::transaction(fn () => throw new RuntimeException('unrelated')))->toThrow(RuntimeException::class);
+
+    expect(Invoice::count())->toBe(2)
+        ->and(xeroCallsNamed($this->xero, 'invoices.update'))->toBe([]);
+});
+
+test('without afterRollBack, a rollback of an inner savepoint leaves the outer document alone', function () {
+    TransactionRollback::forceFallback();
+
+    DB::transaction(function () {
+        createInvoice($this->linked, [xeroLine($this->widget)]);
+
+        try {
+            DB::transaction(fn () => throw new RuntimeException('inner'));
+        } catch (RuntimeException) {
+            //
+        }
+    });
+
+    expect(Invoice::count())->toBe(1)
+        ->and(xeroCallsNamed($this->xero, 'invoices.update'))->toBe([]);
 });

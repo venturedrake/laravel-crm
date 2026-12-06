@@ -4,6 +4,7 @@ namespace VentureDrake\LaravelCrm\Support;
 
 use Carbon\Carbon;
 use Dcblogdev\Xero\Facades\Xero;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 use UnexpectedValueException;
 use VentureDrake\LaravelCrm\Exceptions\XeroPushFailed;
@@ -25,6 +26,9 @@ use VentureDrake\LaravelCrm\Models\Setting;
  *    generic message. Its raw text is no use to the person saving.
  *  - A document whose organization has no Xero contact is refused before
  *    Xero is called at all.
+ *
+ * Once Xero has accepted the document, a rollback of the CRM save voids it
+ * in Xero again (undoOnRollback()).
  *
  * The Xero package has no exception classes of its own: a 4xx is a plain
  * \Exception carrying the response body, so that body is the only way to tell
@@ -91,6 +95,12 @@ class XeroDocumentPush
             static::fail(new UnexpectedValueException('Xero accepted invoice '.$invoice->invoice_id.' but returned no InvoiceID.'), $document);
         }
 
+        // It is authorised, so voided - not deleted, which Xero only allows
+        // for a draft.
+        $xeroId = $xeroInvoice['InvoiceID'];
+        static::undoOnRollback('invoice', $xeroId, (string) $invoice->invoice_id, 'VOIDED',
+            fn () => Xero::invoices()->update($xeroId, ['Status' => 'VOIDED']));
+
         return $xeroInvoice;
     }
 
@@ -134,7 +144,37 @@ class XeroDocumentPush
             static::fail(new UnexpectedValueException('Xero accepted purchase order '.$purchaseOrder->purchase_order_id.' but returned no PurchaseOrderID.'), $document);
         }
 
+        $xeroId = $xeroPurchaseOrder['PurchaseOrderID'];
+        static::undoOnRollback('purchase order', $xeroId, (string) $purchaseOrder->purchase_order_id, 'DELETED',
+            fn () => Xero::post('PurchaseOrders/'.$xeroId, ['Status' => 'DELETED']));
+
         return $xeroPurchaseOrder;
+    }
+
+    /**
+     * Once Xero has the document, the CRM save can still roll back - a
+     * custom field, the Xero mirror row, or the commit itself failing. Then
+     * the document is taken back out of Xero, so neither side has it.
+     *
+     * Undoing it can fail too. That is logged with both numbers and
+     * reported, for someone to void it in Xero by hand; it never replaces
+     * the error that caused the rollback.
+     */
+    protected static function undoOnRollback(string $document, string $xeroId, string $number, string $status, callable $undo): void
+    {
+        TransactionRollback::onRollback(function () use ($document, $xeroId, $number, $status, $undo) {
+            try {
+                $undo();
+            } catch (Throwable $e) {
+                Log::error("Xero {$document} {$xeroId} was created for {$document} {$number}, which was then not saved in the CRM, and it could not be set to {$status} in Xero. Set it to {$status} in Xero by hand.", [
+                    'xero_id' => $xeroId,
+                    'crm_number' => $number,
+                    'exception' => $e,
+                ]);
+
+                report($e);
+            }
+        });
     }
 
     /**
