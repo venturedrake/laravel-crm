@@ -178,6 +178,116 @@ exists and composer reports the script returned a non-zero exit code. Delete the
 
 ## Version-specific notes
 
+## 2.7.6
+
+This is a bug-fix release, with a behaviour change for installs connected to Xero. Run these
+commands in the host application when upgrading from 2.7.5.
+
+```bash
+composer update venturedrake/laravel-crm
+php artisan laravelcrm:update
+```
+
+This patch adds no migrations or assets. The Artisan command advances the `db_version` marker to
+2.7.6.
+
+### Invoices and purchase orders are saved only if Xero accepts them
+
+When Xero is connected, a new invoice or purchase order is now sent to Xero as the last step of
+saving it, inside the same database transaction:
+
+- **Xero accepts it:** it is saved, with its `crm_xero_invoices` / `crm_xero_purchase_orders` row,
+  as before.
+- **Xero rejects it, or cannot be reached:** nothing is saved. That includes a person or
+  organization typed in on the form and its custom field values. The form keeps what was entered
+  and shows the reason next to Save, for example
+  `The invoice wasn't saved. Xero rejected it: Item code 'ADM-179' is not valid.` Failures that
+  are not Xero's own validation errors are reported to your exception handler.
+- **The organization has no Xero contact, or there is no organization:** the document is refused
+  before Xero is called. **A new organization has no Xero contact**, so with Xero connected an
+  invoice for one is blocked until the contact sync (`php artisan laravelcrm:xero`) has linked it.
+- **The CRM save fails after Xero accepted it** (for example a custom field): the invoice is
+  voided in Xero, or the purchase order deleted. If that call fails as well, the error log names
+  both documents so you can void it by hand.
+
+The REST API answers `POST /crm/api/v2/invoices` with a `422` and the reason under
+`errors.xero`. Earlier releases saved the document and then failed, which is how a retry made a
+duplicate.
+
+Only creating a document pushes it; editing one never has.
+
+### New config key
+
+```php
+'xero' => [
+    'require_push' => env('LARAVEL_CRM_XERO_REQUIRE_PUSH', true),
+],
+```
+
+It reaches an existing install through `mergeConfigFrom`, so you do not need to re-publish
+`config/laravel-crm.php`. Set `LARAVEL_CRM_XERO_REQUIRE_PUSH=false` to keep saving documents that
+Xero rejects. They are then saved without a Xero record, the form shows the reason as a warning
+toast, the API adds it under `warnings` in the `201` response, and the failure is reported.
+
+### The Xero invoice setting now does something, and purchase orders have one
+
+On the Xero integration settings page, "Create Invoices" (`xero_invoices`) now decides whether
+invoices are pushed, and the new "Create Purchase Orders" (`xero_purchase_orders`) decides whether
+purchase orders are. A setting that was never saved counts as **on**, which is how every earlier
+release behaved.
+
+The invoice toggle used to have no effect, and the page showed it off until it was saved. **If you
+saved that page with the toggle off, invoices stop being pushed after this upgrade.** Open the page
+and check both toggles.
+
+### Item codes
+
+A line whose product is not linked to a Xero item is now sent without an `ItemCode`, as a plain
+description line. Earlier releases sent the CRM product code, and Xero rejected the whole document
+when it had no item with that code. A variation's code is still sent only when Xero already has an
+item with that code.
+
+### Documents saved but never sent to Xero (2.7.0 to 2.7.5)
+
+On these releases a document Xero rejected was still saved, with no Xero record. To list the ones
+created since Xero was connected (the Xero package's token table has no `crm_` prefix):
+
+```sql
+SELECT i.id, i.invoice_id, i.number, i.organization_id, i.total / 100 AS total, i.created_at
+FROM crm_invoices i
+LEFT JOIN crm_xero_invoices xi ON xi.invoice_id = i.id AND xi.deleted_at IS NULL
+WHERE xi.id IS NULL
+  AND i.deleted_at IS NULL
+  AND i.created_at >= (SELECT MIN(created_at) FROM xero_tokens);
+
+SELECT po.id, po.purchase_order_id, po.number, po.organization_id, po.total / 100 AS total, po.created_at
+FROM crm_purchase_orders po
+LEFT JOIN crm_xero_purchase_orders xpo ON xpo.purchase_order_id = po.id AND xpo.deleted_at IS NULL
+WHERE xpo.id IS NULL
+  AND po.deleted_at IS NULL
+  AND po.created_at >= (SELECT MIN(created_at) FROM xero_tokens);
+```
+
+Adjust the `crm_` prefix if you changed `db_table_prefix`. The token row's `created_at` is when
+Xero was last connected. If you disconnected and reconnected, replace the subquery with the date
+you first connected. Check each result in Xero before you delete or re-create it: the user may
+already have saved it again, as a duplicate.
+
+### Views to re-publish
+
+If you have published views into `resources/views/vendor/laravel-crm`, this release changes these:
+
+| View | What you miss if you keep the old copy |
+|---|---|
+| `livewire/invoices/invoice-create.blade.php`, `livewire/purchase-orders/purchase-order-create.blade.php` | The reason Xero rejected the document. Nothing is saved either way, but an old copy shows no message, so the Save button seems to do nothing |
+| `livewire/settings/integrations/xero/xero-connect.blade.php` | The "Create Purchase Orders" toggle. Purchase orders are still pushed, since an unsaved setting counts as on |
+
+If you publish lang files, six keys were added to `en` and `fa`: `xero_push_not_saved`,
+`xero_push_saved_warning`, `xero_push_rejected`, `xero_push_failed`, `xero_organization_missing`
+and `xero_contact_missing`.
+
+If you upgrade from an earlier version, also follow the 2.7.5 notes.
+
 ## 2.7.5
 
 This is a bug-fix release. Run these commands in the host application when upgrading from 2.7.4.

@@ -10,6 +10,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Calendar
 - Payments
 
+## 2.7.6 - 2026-12-06
+
+A bug-fix release with a behaviour change for installs connected to Xero. Read the [2.7.6 upgrade notes](docs/upgrading.md#276): invoices and purchase orders are no longer saved when Xero rejects them, a new config key lets you opt out, and three views changed.
+
+### Changed
+- **Version bumped to `2.7.6`.** This is a patch release. It adds no migrations, assets or dependency changes. It adds one config key, `xero.require_push`
+- **Invoices and purchase orders are no longer saved when Xero rejects them.** When Xero is connected, a new invoice or purchase order is sent to Xero as the last step of saving it, and is saved only if Xero accepts it. If Xero rejects it, or cannot be reached, nothing is saved (including a new contact or custom field values entered on the form) and the form shows why. Set `LARAVEL_CRM_XERO_REQUIRE_PUSH=false` to save anyway and show the reason as a warning
+- **An organization with no Xero contact now blocks the push.** With Xero connected, an invoice or purchase order for an organization that is not linked to a Xero contact, or with no organization, is refused with a message, before Xero is called. A new organization has no Xero contact until the contact sync links it
+- **The Xero "Create Invoices" setting now stops the push when switched off, and purchase orders have their own setting.** The `xero_invoices` toggle used to do nothing; it now gates the invoice push. The new "Create Purchase Orders" toggle (`xero_purchase_orders`) gates the purchase order push. A toggle that was never saved counts as on. An install that saved the Xero settings page with Invoices off stops pushing invoices after this upgrade
+- **`ItemCode` is no longer sent for a product that is not linked to a Xero item.** The line goes to Xero as a description line. A variation's code is still sent only when Xero already has an item with that code
+
+### Fixed
+- **Xero rejecting an invoice or purchase order showed "Unable to save" for a document that had been saved.** The push ran after the commit, and its `catch (Exception $e)` named an unimported `Services\Exception`, so it never caught. Xero's error escaped after the save, and saving again made a duplicate (INV-2316). The push now runs inside the save transaction through `Support\XeroDocumentPush`, and any failure throws `Exceptions\XeroPushFailed` and rolls the save back. Covered by `tests/Feature/Xero/XeroDocumentPushTest.php`
+- **Xero's reason is shown.** The invoice and purchase order forms show Xero's own validation message (for example `Item code 'ADM-179' is not valid.`) next to Save and keep what was entered. Other failures (an outage, an expired token, a network error) show a short message and are reported. `POST /crm/api/v2/invoices` answers with a `422` on `errors.xero`, and the legacy purchase order form redirects back with the error
+- **A document Xero accepted is taken back out if the CRM save then fails.** If the save rolls back after Xero accepted the document (for example a custom field fails), the invoice is voided in Xero and the purchase order deleted. If that fails too, it is logged with both numbers and reported, so it can be voided by hand. On Laravel releases without `DB::afterRollBack()`, `Support\TransactionRollback` does the same from the transaction events
+- **Invoices and purchase orders sent an item code Xero did not know.** `XeroLineItem::itemCode()` fell back to the CRM product code when the product had no Xero item, and Xero rejects the whole document for an unknown code. Covered by `tests/Feature/Support/XeroLineItemTest.php`
+- **A catch that names an unimported class now fails the build.** `tests/Feature/UnimportedCatchTest.php` checks every `catch` under `src/`. The two in `InvoiceService` and `PurchaseOrderService` were the only ones that did not resolve
+
 ## 2.7.5 - 2026-12-05
 
 A bug-fix release. Read the [2.7.5 upgrade notes](docs/upgrading.md#275): two activity views changed, and activity timestamps now display in the CRM timezone and date format.
