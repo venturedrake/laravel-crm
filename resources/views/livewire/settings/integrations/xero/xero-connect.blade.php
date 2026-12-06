@@ -12,7 +12,7 @@
                     <span>You are connected to the Xero organization <strong>{{ $tenantName }}</strong>.</span>
                 </div>
                 <hr />
-                <x-mary-button label="Disconnect Xero" link="{{ route('laravel-crm.integrations.xero.disconnect')  }}" no-wire-navigate class="btn btn-success btn-outline" />
+                <x-mary-button label="Disconnect Xero" link="{{ route('laravel-crm.integrations.xero.disconnect')  }}" no-wire-navigate class="btn btn-outline btn-error" />
                 <hr />
                 <h3>Settings</h3>
                 <form wire:submit.prevent="updateSettings">
@@ -20,7 +20,7 @@
                     <x-mary-toggle label="Sync Products" wire:model="setting_products" right />
                    {{-- <x-mary-toggle label="Create & Update Quotes" wire:model="setting_quotes" right />--}}
                     <x-mary-toggle label="Create & Update Invoices" wire:model="setting_invoices" right />
-                    <hr />
+                    <hr class="my-5" />
                     <div class="form-group">
                         <button type="submit" class="btn btn-primary">{{ ucwords(__('laravel-crm::lang.save_changes')) }}</button>
                     </div>
