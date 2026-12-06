@@ -31,6 +31,8 @@ class XeroConnect extends Component
 
     public $setting_invoices;
 
+    public $setting_purchase_orders;
+
     /**
      * {@inheritDoc}
      *
@@ -48,7 +50,11 @@ class XeroConnect extends Component
             $this->setting_contacts = $this->trueFalse(Setting::where('name', 'xero_contacts')->first()->value ?? 0);
             $this->setting_products = $this->trueFalse(Setting::where('name', 'xero_products')->first()->value ?? 0);
             $this->setting_quotes = $this->trueFalse(Setting::where('name', 'xero_quotes')->first()->value ?? 0);
-            $this->setting_invoices = $this->trueFalse(Setting::where('name', 'xero_invoices')->first()->value ?? 0);
+            // These two decide whether a new invoice or purchase order is
+            // pushed to Xero, and one never saved counts as on - as
+            // XeroDocumentPush::appliesTo() reads it.
+            $this->setting_invoices = $this->trueFalse(Setting::where('name', 'xero_invoices')->first()->value ?? 1);
+            $this->setting_purchase_orders = $this->trueFalse(Setting::where('name', 'xero_purchase_orders')->first()->value ?? 1);
         }
     }
 
@@ -78,6 +84,12 @@ class XeroConnect extends Component
             'name' => 'xero_invoices',
         ], [
             'value' => $this->setting_invoices,
+        ]);
+
+        Setting::updateOrCreate([
+            'name' => 'xero_purchase_orders',
+        ], [
+            'value' => $this->setting_purchase_orders,
         ]);
 
         $this->success(ucfirst(__('laravel-crm::lang.settings_updated')));

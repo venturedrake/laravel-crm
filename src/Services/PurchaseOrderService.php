@@ -32,6 +32,12 @@ class PurchaseOrderService
     private $purchaseOrderRepository;
 
     /**
+     * Why the last purchase order created was saved without reaching Xero, when
+     * `laravel-crm.xero.require_push` is off; null otherwise.
+     */
+    protected ?string $xeroPushWarning = null;
+
+    /**
      * LeadService constructor.
      */
     public function __construct(PurchaseOrderRepository $purchaseOrderRepository)
@@ -41,6 +47,8 @@ class PurchaseOrderService
 
     public function create($request, $person = null, $organization = null)
     {
+        $this->xeroPushWarning = null;
+
         return DB::transaction(function () use ($request, $person, $organization) {
             $purchaseOrder = PurchaseOrder::create([
                 'order_id' => $request->order_id ?? null,
@@ -256,6 +264,9 @@ class PurchaseOrderService
      * Only when Xero is connected and the `xero_purchase_orders` setting is
      * not switched off.
      *
+     * With `laravel-crm.xero.require_push` off, a failed push saves the
+     * document anyway and leaves the reason in xeroPushWarning().
+     *
      * @throws XeroPushFailed
      */
     protected function pushToXero(PurchaseOrder $purchaseOrder): void
@@ -264,7 +275,24 @@ class PurchaseOrderService
             return;
         }
 
-        $xeroPurchaseOrder = XeroDocumentPush::pushPurchaseOrder($purchaseOrder);
+        try {
+            $xeroPurchaseOrder = XeroDocumentPush::pushPurchaseOrder($purchaseOrder);
+        } catch (XeroPushFailed $e) {
+            if (config('laravel-crm.xero.require_push', true)) {
+                throw $e;
+            }
+
+            // Saved anyway. fail() already reported anything that was not
+            // Xero's own rejection; a rejection that no longer blocks the
+            // save is reported too, so it is not lost.
+            if ($e->fromXero) {
+                report($e);
+            }
+
+            $this->xeroPushWarning = $e->savedWarning();
+
+            return;
+        }
 
         XeroPurchaseOrder::create([
             'xero_id' => $xeroPurchaseOrder['PurchaseOrderID'],
@@ -274,6 +302,15 @@ class PurchaseOrderService
             'purchase_order_id' => $purchaseOrder->id,
             'status' => $xeroPurchaseOrder['Status'] ?? null,
         ]);
+    }
+
+    /**
+     * Why the last purchase order create() saved was not sent to Xero, when the push
+     * failed and `laravel-crm.xero.require_push` is off; null otherwise.
+     */
+    public function xeroPushWarning(): ?string
+    {
+        return $this->xeroPushWarning;
     }
 
     /**

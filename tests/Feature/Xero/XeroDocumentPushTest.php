@@ -660,6 +660,111 @@ test('the purchase order form shows Xero\'s reason next to Save', function () {
 });
 
 /*
+ * laravel-crm.xero.require_push = false: a failed push saves anyway, warns,
+ * and leaves the document out of Xero.
+ */
+
+test('with require_push off, an invoice Xero rejects is saved with a warning', function () {
+    config(['laravel-crm.xero.require_push' => false]);
+    Exceptions::fake();
+    $this->xero->createFailure = RecordingXero::rejection("Item code 'ADM-179' is not valid");
+
+    Livewire::test(XeroPushInvoiceCreate::class)
+        ->set('organization_id', $this->linked->id)
+        ->set('organization_name', $this->linked->name)
+        ->call('saveWithProducts', ['products' => [xeroLine($this->adminFee)]])
+        ->assertHasNoErrors()
+        ->assertRedirect(route('laravel-crm.invoices.index'));
+
+    expect(Invoice::count())->toBe(1)
+        ->and(InvoiceLine::count())->toBe(1)
+        ->and(XeroInvoice::count())->toBe(0)
+        ->and(session('mary.toast.title'))->toBe('Invoice created')
+        ->and(session('mary.toast.description'))->toBe("The invoice was saved, but not sent to Xero. Xero rejected it: Item code 'ADM-179' is not valid.");
+
+    // Not blocking any more, so not lost either.
+    Exceptions::assertReported(XeroPushFailed::class);
+});
+
+test('with require_push off, an invoice for an organization with no Xero contact is saved with a warning', function () {
+    config(['laravel-crm.xero.require_push' => false]);
+
+    $invoice = createInvoice($this->unlinked, [xeroLine($this->widget)]);
+
+    expect($invoice->exists)->toBeTrue()
+        ->and(XeroInvoice::count())->toBe(0)
+        ->and($this->xero->calls)->toBe([]);
+});
+
+test('with require_push off, the service holds the warning only for the invoice it was about', function () {
+    config(['laravel-crm.xero.require_push' => false]);
+    $service = app(InvoiceService::class);
+
+    $service->create(new Request(['currency' => 'USD', 'products' => [xeroLine($this->widget)]]), null, $this->unlinked);
+
+    expect($service->xeroPushWarning())->toBe("The invoice was saved, but not sent to Xero. Unlinked Co isn't linked to a Xero contact. Run the Xero contact sync or link it first.");
+
+    $service->create(new Request(['currency' => 'USD', 'products' => [xeroLine($this->widget)]]), null, $this->linked);
+
+    expect($service->xeroPushWarning())->toBeNull()
+        ->and(XeroInvoice::count())->toBe(1);
+});
+
+test('with require_push off, the API saves a rejected invoice and returns the warning', function () {
+    config(['laravel-crm.xero.require_push' => false]);
+    $this->xero->createFailure = RecordingXero::rejection("Item code 'ADM-179' is not valid");
+
+    postXeroApiInvoice($this, $this->linked, $this->adminFee->refresh())
+        ->assertCreated()
+        ->assertJsonPath('warnings.0', "The invoice was saved, but not sent to Xero. Xero rejected it: Item code 'ADM-179' is not valid.");
+
+    expect(Invoice::count())->toBe(1)
+        ->and(XeroInvoice::count())->toBe(0);
+});
+
+test('the API returns no warnings for an invoice Xero accepted', function () {
+    postXeroApiInvoice($this, $this->linked, $this->widget->refresh())
+        ->assertCreated()
+        ->assertJsonMissingPath('warnings');
+});
+
+test('with require_push off, a purchase order Xero rejects is saved with a warning', function () {
+    config(['laravel-crm.xero.require_push' => false]);
+    Exceptions::fake();
+    $this->xero->createFailure = new Exception('Server error: 503 Service Unavailable');
+
+    Livewire::test(XeroPushPurchaseOrderCreate::class)
+        ->set('organization_id', $this->linked->id)
+        ->set('organization_name', $this->linked->name)
+        ->set('delivery_type', 'pickup')
+        ->call('saveWithProducts', ['products' => [xeroLine($this->widget)]])
+        ->assertHasNoErrors()
+        ->assertRedirect(route('laravel-crm.purchase-orders.index'));
+
+    expect(PurchaseOrder::count())->toBe(1)
+        ->and(XeroPurchaseOrder::count())->toBe(0)
+        ->and(session('mary.toast.description'))->toBe('The purchase order was saved, but not sent to Xero. Something went wrong sending it to Xero. Check the Xero connection.');
+
+    Exceptions::assertReported(Exception::class);
+});
+
+test('with require_push off, the legacy purchase order form saves and warns', function () {
+    config(['laravel-crm.xero.require_push' => false]);
+    Setting::updateOrCreate(['name' => 'date_format'], ['value' => 'Y-m-d']);
+
+    $this->post(route('laravel-crm.purchase-orders.store'), [
+        'organization_name' => 'Legacy New Co',
+        'issue_date' => '2026-12-06',
+        'currency' => 'USD',
+        'delivery_type' => 'pickup',
+        'products' => [xeroLine($this->widget)],
+    ])->assertSessionHasNoErrors()->assertRedirect(route('laravel-crm.purchase-orders.index'));
+
+    expect(PurchaseOrder::count())->toBe(1)
+        ->and(XeroPurchaseOrder::count())->toBe(0);
+});
+
+/*
  * A rollback after Xero accepted the document takes it back out of Xero.
  */
 

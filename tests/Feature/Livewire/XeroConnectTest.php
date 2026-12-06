@@ -84,6 +84,26 @@ it('shows the connected organization and pre-fills the settings toggles', functi
         ->assertSet('setting_invoices', true);
 });
 
+it('shows invoices and purchase orders as on until they are saved off', function () {
+    // A setting never saved counts as on: that is how XeroDocumentPush reads
+    // it, so the page must not show a push that happens as switched off.
+    connectedXeroForSettings();
+
+    Livewire::test(XeroConnect::class)
+        ->assertSet('setting_contacts', false)
+        ->assertSet('setting_products', false)
+        ->assertSet('setting_invoices', true)
+        ->assertSet('setting_purchase_orders', true)
+        ->assertSee('Create Purchase Orders');
+
+    Setting::create(['name' => 'xero_invoices', 'value' => 0]);
+    Setting::create(['name' => 'xero_purchase_orders', 'value' => 0]);
+
+    Livewire::test(XeroConnect::class)
+        ->assertSet('setting_invoices', false)
+        ->assertSet('setting_purchase_orders', false);
+});
+
 it('renders the connected page over HTTP without any jQuery', function () {
     connectedXeroForSettings();
 
@@ -101,12 +121,20 @@ it('saves the settings toggles', function () {
         ->set('setting_contacts', true)
         ->set('setting_products', true)
         ->set('setting_invoices', false)
+        ->set('setting_purchase_orders', true)
         ->call('updateSettings')
         ->assertHasNoErrors();
 
     expect(Setting::where('name', 'xero_contacts')->value('value'))->toBe('1')
         ->and(Setting::where('name', 'xero_products')->value('value'))->toBe('1')
-        ->and(Setting::where('name', 'xero_invoices')->value('value'))->toBe('0');
+        ->and(Setting::where('name', 'xero_invoices')->value('value'))->toBe('0')
+        ->and(Setting::where('name', 'xero_purchase_orders')->value('value'))->toBe('1');
+
+    Livewire::test(XeroConnect::class)
+        ->set('setting_purchase_orders', false)
+        ->call('updateSettings');
+
+    expect(Setting::where('name', 'xero_purchase_orders')->value('value'))->toBe('0');
 });
 
 /*

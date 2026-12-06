@@ -357,6 +357,24 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Xero
+    |--------------------------------------------------------------------------
+    |
+    | When Xero is connected, a new invoice or purchase order is sent to Xero
+    | as part of saving it. With `require_push` on (the default) it is saved
+    | only if Xero accepts it: if Xero rejects it, or cannot be reached,
+    | nothing is saved and the form shows why. Turn it off to save the
+    | document anyway and show the reason as a warning; it is then not in
+    | Xero, and the failure is reported.
+    |
+    */
+
+    'xero' => [
+        'require_push' => env('LARAVEL_CRM_XERO_REQUIRE_PUSH', true),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Features
     |--------------------------------------------------------------------------
     |

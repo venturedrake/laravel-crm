@@ -19,7 +19,8 @@
                     <x-mary-toggle label="Sync Contacts" wire:model="setting_contacts" right />
                     <x-mary-toggle label="Sync Products" wire:model="setting_products" right />
                    {{-- <x-mary-toggle label="Create & Update Quotes" wire:model="setting_quotes" right />--}}
-                    <x-mary-toggle label="Create & Update Invoices" wire:model="setting_invoices" right />
+                    <x-mary-toggle label="Create Invoices" hint="Send each new invoice to Xero as it is saved." wire:model="setting_invoices" right />
+                    <x-mary-toggle label="Create Purchase Orders" hint="Send each new purchase order to Xero as it is saved." wire:model="setting_purchase_orders" right />
                     <hr class="my-5" />
                     <div class="form-group">
                         <button type="submit" class="btn btn-primary">{{ ucwords(__('laravel-crm::lang.save_changes')) }}</button>

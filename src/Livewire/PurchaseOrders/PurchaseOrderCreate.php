@@ -116,6 +116,18 @@ class PurchaseOrderCreate extends Component
             return;
         }
 
+        // Saved, but not in Xero (`laravel-crm.xero.require_push` is off).
+        if ($warning = $this->purchaseOrderService->xeroPushWarning()) {
+            $this->warning(
+                ucfirst(trans('laravel-crm::lang.purchase_order_created')),
+                $warning,
+                timeout: 10000,
+                redirectTo: route('laravel-crm.purchase-orders.index')
+            );
+
+            return;
+        }
+
         $this->success(
             ucfirst(trans('laravel-crm::lang.purchase_order_created')),
             redirectTo: route('laravel-crm.purchase-orders.index')

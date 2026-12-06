@@ -112,6 +112,18 @@ class InvoiceCreate extends Component
             return;
         }
 
+        // Saved, but not in Xero (`laravel-crm.xero.require_push` is off).
+        if ($warning = $this->invoiceService->xeroPushWarning()) {
+            $this->warning(
+                ucfirst(trans('laravel-crm::lang.invoice_created')),
+                $warning,
+                timeout: 10000,
+                redirectTo: route('laravel-crm.invoices.index')
+            );
+
+            return;
+        }
+
         $this->success(
             ucfirst(trans('laravel-crm::lang.invoice_created')),
             redirectTo: route('laravel-crm.invoices.index')

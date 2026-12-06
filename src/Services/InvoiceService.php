@@ -31,6 +31,12 @@ class InvoiceService
     private $invoiceRepository;
 
     /**
+     * Why the last invoice created was saved without reaching Xero, when
+     * `laravel-crm.xero.require_push` is off; null otherwise.
+     */
+    protected ?string $xeroPushWarning = null;
+
+    /**
      * LeadService constructor.
      */
     public function __construct(InvoiceRepository $invoiceRepository)
@@ -40,6 +46,8 @@ class InvoiceService
 
     public function create($request, $person = null, $organization = null)
     {
+        $this->xeroPushWarning = null;
+
         return DB::transaction(function () use ($request, $person, $organization) {
             $invoice = Invoice::create([
                 'order_id' => $request->order_id ?? null,
@@ -269,6 +277,9 @@ class InvoiceService
      * Only when Xero is connected and the `xero_invoices` setting is not
      * switched off.
      *
+     * With `laravel-crm.xero.require_push` off, a failed push saves the
+     * document anyway and leaves the reason in xeroPushWarning().
+     *
      * @throws XeroPushFailed
      */
     protected function pushToXero(Invoice $invoice): void
@@ -277,7 +288,24 @@ class InvoiceService
             return;
         }
 
-        $xeroInvoice = XeroDocumentPush::pushInvoice($invoice);
+        try {
+            $xeroInvoice = XeroDocumentPush::pushInvoice($invoice);
+        } catch (XeroPushFailed $e) {
+            if (config('laravel-crm.xero.require_push', true)) {
+                throw $e;
+            }
+
+            // Saved anyway. fail() already reported anything that was not
+            // Xero's own rejection; a rejection that no longer blocks the
+            // save is reported too, so it is not lost.
+            if ($e->fromXero) {
+                report($e);
+            }
+
+            $this->xeroPushWarning = $e->savedWarning();
+
+            return;
+        }
 
         // A failure here is the CRM's, not Xero's, and rolls the save back
         // like any other.
@@ -289,6 +317,15 @@ class InvoiceService
             'invoice_id' => $invoice->id,
             'status' => $xeroInvoice['Status'] ?? null,
         ]);
+    }
+
+    /**
+     * Why the last invoice create() saved was not sent to Xero, when the push
+     * failed and `laravel-crm.xero.require_push` is off; null otherwise.
+     */
+    public function xeroPushWarning(): ?string
+    {
+        return $this->xeroPushWarning;
     }
 
     /**

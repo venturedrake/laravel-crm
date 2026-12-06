@@ -128,7 +128,12 @@ class PurchaseOrderController extends Controller
             return back()->withInput()->withErrors(['xero' => $e->getMessage()]);
         }
 
-        flash()->success(ucfirst(trans('laravel-crm::lang.purchase_order_created')));
+        // Saved, but not in Xero (`laravel-crm.xero.require_push` is off).
+        if ($warning = $this->purchaseOrderService->xeroPushWarning()) {
+            flash()->warning($warning);
+        } else {
+            flash()->success(ucfirst(trans('laravel-crm::lang.purchase_order_created')));
+        }
 
         if ($request->action == 'create_and_add_another') {
             return redirect(route('laravel-crm.purchase-orders.create', ['model' => 'order', 'id' => $request->order]));
@@ -146,6 +151,7 @@ class PurchaseOrderController extends Controller
     public function storeMultiple(StorePurchaseOrderRequest $request)
     {
         $purchaseOrders = [];
+        $warnings = [];
 
         foreach ($request->purchaseOrderLines as $purchaseOrderLine) {
             if ($purchaseOrderLine['organization_id']) {
@@ -172,12 +178,22 @@ class PurchaseOrderController extends Controller
                 } catch (XeroPushFailed $e) {
                     return back()->withInput()->withErrors(['xero' => $e->getMessage()]);
                 }
+
+                if ($warning = $this->purchaseOrderService->xeroPushWarning()) {
+                    $warnings[] = $warning;
+                }
             }
 
             sleep(1);
         }
 
-        flash()->success(ucfirst(trans('laravel-crm::lang.purchase_orders_created')));
+        if ($warnings) {
+            foreach ($warnings as $warning) {
+                flash()->warning($warning);
+            }
+        } else {
+            flash()->success(ucfirst(trans('laravel-crm::lang.purchase_orders_created')));
+        }
 
         return redirect(route('laravel-crm.purchase-orders.index'));
     }

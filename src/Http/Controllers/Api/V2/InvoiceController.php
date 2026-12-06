@@ -70,7 +70,14 @@ class InvoiceController extends ApiController
 
         $invoice->refresh()->load(['ownerUser', 'person', 'organization', 'labels', 'invoiceLines.product', 'invoiceLines.productVariation']);
 
-        return (new InvoiceResource($invoice))->response()->setStatusCode(201);
+        $resource = new InvoiceResource($invoice);
+
+        // Saved, but not in Xero (`laravel-crm.xero.require_push` is off).
+        if ($warning = $this->invoiceService->xeroPushWarning()) {
+            $resource->additional(['warnings' => [$warning]]);
+        }
+
+        return $resource->response()->setStatusCode(201);
     }
 
     public function update(UpdateInvoiceRequest $request, Invoice $invoice)
