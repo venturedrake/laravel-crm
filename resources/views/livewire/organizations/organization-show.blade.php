@@ -105,7 +105,7 @@
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.integrations')) }}</strong>
                         <span>
-                        @if($organization->xeroContact)<img src="/vendor/laravel-crm/img/xero-icon.png" height="20" />@endif
+                        @if($organization->xeroContact)<x-crm-xero-icon />@endif
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">

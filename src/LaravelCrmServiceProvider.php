@@ -463,6 +463,7 @@ use VentureDrake\LaravelCrm\View\Components\PdfPreviewButton;
 use VentureDrake\LaravelCrm\View\Components\Phones;
 use VentureDrake\LaravelCrm\View\Components\RecordLink;
 use VentureDrake\LaravelCrm\View\Components\TimelineItem;
+use VentureDrake\LaravelCrm\View\Components\XeroIcon;
 use VentureDrake\LaravelCrm\View\Composers\SettingsComposer;
 
 class LaravelCrmServiceProvider extends ServiceProvider
@@ -938,6 +939,7 @@ class LaravelCrmServiceProvider extends ServiceProvider
         Blade::component('crm-pdf-preview-button', PdfPreviewButton::class);
         Blade::component('crm-get-link-button', GetLinkButton::class);
         Blade::component('crm-record-link', RecordLink::class);
+        Blade::component('crm-xero-icon', XeroIcon::class);
 
         // Livewire components
         Livewire::component('phone-edit', LivePhoneEdit::class);
