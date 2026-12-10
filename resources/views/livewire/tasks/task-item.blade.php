@@ -45,7 +45,7 @@
                             @endif
                         @endcan
                         @can('delete crm tasks')
-                            <x-mary-menu-item onclick="modalDeleteTaskItem{{ $task->id }}.showModal()" title="{{ ucfirst(__('laravel-crm::lang.delete')) }}" />
+                            <x-mary-menu-item onclick="document.getElementById('modalDeleteTaskItem{{ $task->id }}-{{ $this->getId() }}').showModal()" title="{{ ucfirst(__('laravel-crm::lang.delete')) }}" />
                         @endcan
                     </x-mary-dropdown>
                 @endcanany
@@ -86,7 +86,7 @@
             </div>
 
             @can('delete crm tasks')
-                <dialog id="modalDeleteTaskItem{{ $task->id }}" class="modal">
+                <dialog id="modalDeleteTaskItem{{ $task->id }}-{{ $this->getId() }}" class="modal">
                     <div class="modal-box text-left">
                         <h3 class="text-lg font-bold">Delete task?</h3>
                         <p class="py-4">You're about to delete this task. This action cannot be reversed.</p>

@@ -33,7 +33,7 @@
                         @endif
                     @endcan
                     @can('delete crm notes')
-                        <x-mary-menu-item onclick="modalDeleteNoteItem{{ $note->id }}.showModal()" title="{{ ucfirst(__('laravel-crm::lang.delete')) }}" />
+                        <x-mary-menu-item onclick="document.getElementById('modalDeleteNoteItem{{ $note->id }}-{{ $this->getId() }}').showModal()" title="{{ ucfirst(__('laravel-crm::lang.delete')) }}" />
                     @endcan
                 </x-mary-dropdown>
             @endcanany
@@ -65,7 +65,7 @@
             @endif
 
             @can('delete crm notes')
-                <dialog id="modalDeleteNoteItem{{ $note->id }}" class="modal">
+                <dialog id="modalDeleteNoteItem{{ $note->id }}-{{ $this->getId() }}" class="modal">
                     <div class="modal-box text-left">
                         <h3 class="text-lg font-bold">Delete note?</h3>
                         <p class="py-4">You're about to delete this note. This action cannot be reversed.</p>

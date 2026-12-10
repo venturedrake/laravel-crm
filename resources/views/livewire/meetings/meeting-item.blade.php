@@ -36,7 +36,7 @@
                         <x-mary-menu-item wire:click="edit" title="{{ ucfirst(__('laravel-crm::lang.edit')) }}" />
                     @endcan
                     @can('delete crm meetings')
-                        <x-mary-menu-item onclick="modalDeleteMeetingItem{{ $meeting->id }}.showModal()" title="{{ ucfirst(__('laravel-crm::lang.delete')) }}" />
+                        <x-mary-menu-item onclick="document.getElementById('modalDeleteMeetingItem{{ $meeting->id }}-{{ $this->getId() }}').showModal()" title="{{ ucfirst(__('laravel-crm::lang.delete')) }}" />
                     @endcan
                 </x-mary-dropdown>
             @endcanany
@@ -91,7 +91,7 @@
             {{ $meeting->description }}
 
             @can('delete crm meetings')
-                <dialog id="modalDeleteMeetingItem{{ $meeting->id }}" class="modal">
+                <dialog id="modalDeleteMeetingItem{{ $meeting->id }}-{{ $this->getId() }}" class="modal">
                     <div class="modal-box text-left">
                         <h3 class="text-lg font-bold">Delete meeting?</h3>
                         <p class="py-4">You're about to delete this meeting. This action cannot be reversed.</p>

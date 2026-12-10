@@ -6,6 +6,7 @@ use Illuminate\Support\ServiceProvider;
 use VentureDrake\LaravelCrm\Models\Delivery;
 use VentureDrake\LaravelCrm\Models\Field;
 use VentureDrake\LaravelCrm\Models\FieldModel;
+use VentureDrake\LaravelCrm\Models\File;
 use VentureDrake\LaravelCrm\Models\Order;
 use VentureDrake\LaravelCrm\Models\Organization;
 use VentureDrake\LaravelCrm\Models\Pipeline;
@@ -166,6 +167,34 @@ class FixtureProvider extends ServiceProvider
                 $organization = Organization::where('name', $name)->latest('id')->first();
 
                 return ['id' => $organization?->id, 'annualRevenue' => $organization?->getRawOriginal('annual_revenue')];
+            });
+            // Issue #161: two files on a quote, each with the Activity row
+            // FileRelated::save() logs, so the activity tabs list each file
+            // in both the Activity and the Files tab.
+            Route::get('/fixture/files', function () {
+                $user = Auth::user();
+                $quote = Quote::create(['currency' => 'USD', 'user_owner_id' => $user->id, 'title' => 'Browser files quote']);
+                $files = [];
+                foreach (['alpha', 'beta'] as $name) {
+                    $file = $quote->files()->create([
+                        'file' => 'laravel-crm/quote/'.$quote->id.'/files/'.$name.'.txt', 'name' => $name.'.txt',
+                        'filesize' => 6, 'mime' => 'text/plain', 'disk' => 'local',
+                    ]);
+                    $quote->activities()->create([
+                        'causeable_type' => $user->getMorphClass(), 'causeable_id' => $user->id,
+                        'timelineable_type' => $quote->getMorphClass(), 'timelineable_id' => $quote->id,
+                        'recordable_type' => $file->getMorphClass(), 'recordable_id' => $file->id,
+                    ]);
+                    $files[$name] = $file->id;
+                }
+
+                return ['quote' => $quote->id, 'files' => $files];
+            });
+            Route::get('/fixture/activity-tabs/{id}', function ($id) {
+                return view()->file(__DIR__.'/page.blade.php', ['component' => 'crm-activity-tabs', 'parameters' => ['model' => Quote::findOrFail($id)]]);
+            });
+            Route::get('/fixture/file-result/{id}', function ($id) {
+                return ['deleted' => File::withTrashed()->findOrFail($id)->trashed()];
             });
             Route::get('/fixture/result/{order}', function (Order $order) {
                 $line = $order->orderProducts()->first();
