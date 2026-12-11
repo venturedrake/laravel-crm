@@ -190,8 +190,9 @@ class FixtureProvider extends ServiceProvider
 
                 return ['quote' => $quote->id, 'files' => $files];
             });
+            // ?away= adds a wire:navigate link to that path (issue #162).
             Route::get('/fixture/activity-tabs/{id}', function ($id) {
-                return view()->file(__DIR__.'/page.blade.php', ['component' => 'crm-activity-tabs', 'parameters' => ['model' => Quote::findOrFail($id)]]);
+                return view()->file(__DIR__.'/page.blade.php', ['component' => 'crm-activity-tabs', 'parameters' => ['model' => Quote::findOrFail($id)], 'away' => request()->query('away')]);
             });
             Route::get('/fixture/file-result/{id}', function ($id) {
                 return ['deleted' => File::withTrashed()->findOrFail($id)->trashed()];

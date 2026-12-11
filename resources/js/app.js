@@ -1,5 +1,6 @@
 import './bootstrap';
 import './product-form-submit';
+import './livewire-teardown-guard';
 import Sortable from 'sortablejs';
 import Chart from 'chart.js/auto';
 
