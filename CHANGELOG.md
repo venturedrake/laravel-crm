@@ -10,6 +10,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Calendar
 - Payments
 
+## 2.7.7 - 2026-12-11
+
+A bug-fix release. Read the [2.7.7 upgrade notes](docs/upgrading.md#277): the built JS changed, and 26 views changed.
+
+### Changed
+- **Version bumped to `2.7.7`.** This is a patch release. It adds no migrations, config keys or dependency changes. It ships a rebuilt `app-*.js` and `manifest.json`
+
+### Fixed
+- **The postcode was missing from invoice, quote, order and purchase order PDFs.** The PDF templates read `->postcode`, but `Address` stores the postcode in `code`, so it never printed. The fallback address blocks and the purchase order delivery address also no longer print an empty line when line 1, or the city, state and postcode, are blank. Fixes #160. Covered by `tests/Feature/Pdf/DocumentPdfAddressTest.php`
+- **Delete on a file, call, task, note, meeting or lunch threw `showModal is not a function`.** A record shown in both the Activity tab and its own tab rendered two delete dialogs with the same ID, so the named-element global became an `HTMLCollection`. Each item's dialog ID now ends with its Livewire component ID, and is opened with `getElementById`. Fixes #161. Covered by `tests/Feature/Livewire/ActivityItemDialogIdsTest.php` and `tests/browser/file-delete-dialog.spec.js`
+- **Console errors after `wire:navigate`.** Navigating away while a Livewire request was in flight let its late response morph into the torn-down page, and Alpine logged `selected is not defined`, `focused is not defined` and `Illegal invocation`. The destination page was not affected. The new `livewire-teardown-guard.js` drops responses for components that `wire:navigate` destroyed, on Livewire 3 and 4. Fixes #162. Covered by `tests/browser/navigate-teardown.spec.js`
+
 ## 2.7.6 - 2026-12-07
 
 A bug-fix release with a behaviour change for installs connected to Xero. It also uses Xero's PDF and online link for invoices that are in Xero, and makes the Xero sync faster. Read the [2.7.6 upgrade notes](docs/upgrading.md#276): invoices and purchase orders are no longer saved when Xero rejects them, a new config key lets you opt out, the built CSS changed, and 15 views changed.
