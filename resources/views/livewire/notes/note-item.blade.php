@@ -42,6 +42,9 @@
         @if($editing)
             <x-mary-form wire:submit="update">
                 <div class="grid gap-3">
+                    @if($changedElsewhere)
+                        <x-mary-alert icon="o-exclamation-triangle" class="alert-warning alert-soft" title="{{ ucfirst(__('laravel-crm::lang.note_changed_elsewhere')) }}" />
+                    @endif
                     <x-mary-textarea wire:model="content" label="{{ ucfirst(__('laravel-crm::lang.note')) }}" rows="5" />
                     <x-mary-datetime wire:model="noted_at" label="{{ ucfirst(__('laravel-crm::lang.noted_at')) }}" type="datetime-local" />
                 </div>

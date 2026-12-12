@@ -7,6 +7,7 @@ use VentureDrake\LaravelCrm\Models\Delivery;
 use VentureDrake\LaravelCrm\Models\Field;
 use VentureDrake\LaravelCrm\Models\FieldModel;
 use VentureDrake\LaravelCrm\Models\File;
+use VentureDrake\LaravelCrm\Models\Note;
 use VentureDrake\LaravelCrm\Models\Order;
 use VentureDrake\LaravelCrm\Models\Organization;
 use VentureDrake\LaravelCrm\Models\Person;
@@ -190,6 +191,29 @@ class FixtureProvider extends ServiceProvider
                 }
 
                 return ['quote' => $quote->id, 'files' => $files];
+            });
+            // Issue #166: a quote with a pinned note and the Activity row
+            // NoteRelated::save() logs, so the activity tabs show the note in
+            // the pinned panel, the Activity tab and the Notes tab.
+            Route::get('/fixture/notes', function () {
+                $user = Auth::user();
+                $quote = Quote::create(['currency' => 'USD', 'user_owner_id' => $user->id, 'title' => 'Browser notes quote']);
+                $note = $quote->notes()->create([
+                    'content' => 'Pinned revision one', 'noted_at' => '2026-08-08 09:00:00',
+                    'pinned' => 1, 'user_created_id' => $user->id,
+                ]);
+                $quote->activities()->create([
+                    'causeable_type' => $user->getMorphClass(), 'causeable_id' => $user->id,
+                    'timelineable_type' => $quote->getMorphClass(), 'timelineable_id' => $quote->id,
+                    'recordable_type' => $note->getMorphClass(), 'recordable_id' => $note->id,
+                ]);
+
+                return ['quote' => $quote->id, 'note' => $note->id];
+            });
+            Route::get('/fixture/note-result/{id}', function ($id) {
+                $note = Note::withTrashed()->findOrFail($id);
+
+                return ['content' => $note->content, 'pinned' => (int) $note->pinned, 'deleted' => $note->trashed()];
             });
             // ?away= adds a wire:navigate link to that path (issue #162).
             Route::get('/fixture/activity-tabs/{id}', function ($id) {

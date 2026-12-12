@@ -178,6 +178,17 @@ exists and composer reports the script returned a non-zero exit code. Delete the
 
 ## Version-specific notes
 
+## Unreleased (next patch, 2.7.8)
+
+### Views to re-publish
+
+If you have published views into `resources/views/vendor/laravel-crm`, these unreleased fixes
+change these:
+
+| View | What you miss if you keep the old copy |
+|---|---|
+| `livewire/notes/note-item.blade.php` | The warning shown when a note is changed in another copy on the page while you edit it (#166). The other copies still refresh, and Edit still loads the latest text, with the old view |
+
 ## 2.7.7
 
 This is a bug-fix release. Run these commands in the host application when upgrading from 2.7.6.

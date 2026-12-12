@@ -41,4 +41,5 @@ return [
     'delivery_expected' => 'delivery expected',
     'delivery_date' => 'delivery date',
     'xero_online_invoice_link_hint' => 'This is the invoice\'s online link in Xero.',
+    'note_changed_elsewhere' => 'This note was changed somewhere else on this page while you were editing. Saving replaces that change; cancel to see the latest version.',
 ];
