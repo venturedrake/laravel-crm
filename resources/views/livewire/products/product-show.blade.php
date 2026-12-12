@@ -1,6 +1,6 @@
 <div class="crm-content">
     {{-- HEADER --}}
-    <x-crm-header :title="$product->name" class="mb-5" progress-indicator >
+    <x-crm-header :title="$product->name" class="mb-5 wrap-anywhere" progress-indicator >
         <x-slot:actions>
             <x-mary-button label="{{ ucfirst(__('laravel-crm::lang.back_to_products')) }}" link="{{ url(route('laravel-crm.products.index')) }}" icon="fas.angle-double-left" class="btn-sm btn-outline" responsive />
             |
@@ -13,73 +13,73 @@
             @endcan
         </x-slot:actions>
     </x-crm-header>
-    <div class="grid lg:grid-cols-2 gap-5 items-start">
-        <div class="grid gap-y-5">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+        <div class="grid grid-cols-1 gap-y-5 min-w-0">
             <x-mary-card title="{{ ucfirst(__('laravel-crm::lang.details')) }}" shadow separator>
                 <div class="grid gap-y-3">
                     <div class="flex flex-row gap-5">
                         <strong>{{ strtoupper(__('laravel-crm::lang.sku')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $product->code }}
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.barcode')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $product->barcode }}
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.purchase_account')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $product->purchase_account }}
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.sales_account')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $product->sales_account }}
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.unit')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $product->unit }}
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.tax_rate')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $product->taxRate->name ?? null }}
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.tax_rate_percent')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $product->tax_rate ?? $product->taxRate->rate ?? 0 }}%
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.category')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $product->productCategory->name ?? null }}
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.description')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $product->description }}
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucwords(__('laravel-crm::lang.integrations')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         @if($product->xeroItem)<x-crm-xero-icon />@endif
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.owner')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         @if( $product->ownerUser)<a href="{{ route('laravel-crm.users.show', $product->ownerUser) }}" class="link link-hover link-primary">{{ $product->ownerUser->name ?? null }}</a> @else  {{ ucfirst(__('laravel-crm::lang.unallocated')) }} @endif
                         </span>
                     </div>
@@ -88,7 +88,7 @@
             </x-mary-card>
             <x-crm-custom-field-values :model="$product" :group="true" />
         </div>
-        <div class="grid gap-y-5">
+        <div class="grid grid-cols-1 gap-y-5 min-w-0">
             <x-mary-card title="{{ ucfirst(__('laravel-crm::lang.prices')) }}" shadow separator>
                 <div class="overflow-x-auto">
                     <table class="table">

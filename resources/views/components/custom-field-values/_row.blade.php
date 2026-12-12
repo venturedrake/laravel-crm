@@ -43,6 +43,6 @@
 
 <div class="flex flex-row gap-5">
     <strong>{{ $label }}</strong>
-    <span>{{ $display !== null && $display !== '' ? $display : '—' }}</span>
+    <span class="min-w-0 wrap-anywhere">{{ $display !== null && $display !== '' ? $display : '—' }}</span>
 </div>
 

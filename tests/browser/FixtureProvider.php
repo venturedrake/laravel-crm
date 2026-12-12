@@ -231,8 +231,34 @@ class FixtureProvider extends ServiceProvider
 
                 return array_map(fn ($model) => $model->id, $records);
             });
+            // Issue #165: a product with a long unbroken name, SKU, barcode
+            // and custom field value, prices in three currencies and three
+            // long-named variations, so its show page is as wide as it gets.
+            Route::get('/fixture/product-narrow', function () {
+                $user = Auth::user();
+                $product = Product::create([
+                    'name' => 'Industrial-Grade-Stainless-Steel-Hydraulic-Pressure-Regulator-Assembly',
+                    'code' => 'SKU-HYDRAULIC-REGULATOR-ASSEMBLY-0001234567',
+                    'barcode' => '9780201379624978020137962497802013796249',
+                    'description' => 'A regulator for the narrow screen test.',
+                    'user_owner_id' => $user->id,
+                ]);
+                foreach (['USD' => 1249.99, 'EUR' => 1149.5, 'GBP' => 999] as $currency => $price) {
+                    ProductPrice::create(['product_id' => $product->id, 'currency' => $currency, 'unit_price' => $price]);
+                }
+                foreach (['Small-Bore-Low-Pressure', 'Medium-Bore-Standard-Pressure', 'Large-Bore-High-Pressure'] as $order => $name) {
+                    $product->productVariations()->create([
+                        'name' => $name.'-Configuration', 'code' => 'SKU-HYDRAULIC-'.strtoupper($name),
+                        'barcode' => '97802013796249'.$order.'97802013796249', 'order' => $order, 'active' => $order !== 2,
+                    ]);
+                }
+                $field = Field::firstOrCreate(['name' => 'Datasheet'], ['type' => 'text']);
+                $product->fields()->create(['field_id' => $field->id, 'value' => 'https://example.test/datasheets/industrial-grade-stainless-steel-hydraulic-pressure-regulator.pdf']);
+
+                return ['product' => $product->id];
+            });
             Route::get('/fixture/show/{type}/{id}', function ($type, $id) {
-                $class = ['organization' => Organization::class, 'person' => Person::class][$type];
+                $class = ['organization' => Organization::class, 'person' => Person::class, 'product' => Product::class][$type];
 
                 return view()->file(__DIR__.'/page.blade.php', ['component' => 'crm-'.$type.'-show', 'parameters' => [$type => $class::findOrFail($id)]]);
             });
