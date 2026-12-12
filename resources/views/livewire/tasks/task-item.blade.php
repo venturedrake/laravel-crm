@@ -1,38 +1,38 @@
 <x-mary-card class="border border-base-300 mt-2">
     <div class="grid gap-3">
-        <div class="flex justify-between items-start">
-            <div class="font-bold text-lg">
+        <div class="flex justify-between items-start gap-2">
+            <div class="font-bold text-lg min-w-0 flex-1 wrap-anywhere">
                 {{ $task->name }}
-                <div class="flex flex-row gap-1 mt-1">
+                <div class="flex flex-row flex-wrap gap-1 mt-1">
                     @if($task->completed_at)
-                        <x-mary-badge value="{{ ucfirst(__('laravel-crm::lang.complete')) }}" class="badge-sm badge-success" />
+                        <x-mary-badge value="{{ ucfirst(__('laravel-crm::lang.complete')) }}" class="badge-sm badge-success h-auto min-h-(--size) py-px leading-tight" />
                     @else
-                        <x-mary-badge value="{{ ucfirst(__('laravel-crm::lang.pending')) }}" class="badge-sm badge-primary" />
+                        <x-mary-badge value="{{ ucfirst(__('laravel-crm::lang.pending')) }}" class="badge-sm badge-primary h-auto min-h-(--size) py-px leading-tight" />
                     @endif
                     @if($task->start_at)
-                        <x-mary-badge value="{{ ucfirst(__('laravel-crm::lang.start_at')) }} {{ $task->start_at->format('h:i A') }} {{ __('laravel-crm::lang.on') }} {{ $task->start_at->toFormattedDateString() }}" class="badge-soft badge-sm" />
+                        <x-mary-badge value="{{ ucfirst(__('laravel-crm::lang.start_at')) }} {{ $task->start_at->format('h:i A') }} {{ __('laravel-crm::lang.on') }} {{ $task->start_at->toFormattedDateString() }}" class="badge-soft badge-sm h-auto min-h-(--size) py-px leading-tight" />
                     @endif
                     @if($task->due_at)
-                        <x-mary-badge value="{{ ucfirst(__('laravel-crm::lang.due')) }} {{ $task->due_at->format('h:i A') }} {{ __('laravel-crm::lang.on') }} {{ $task->due_at->toFormattedDateString() }}" class="badge-soft badge-sm" />
+                        <x-mary-badge value="{{ ucfirst(__('laravel-crm::lang.due')) }} {{ $task->due_at->format('h:i A') }} {{ __('laravel-crm::lang.on') }} {{ $task->due_at->toFormattedDateString() }}" class="badge-soft badge-sm h-auto min-h-(--size) py-px leading-tight" />
                     @endif
                 </div>
                 @if($related)
-                    <div class="flex flex-row items-center gap-2 mt-1">
+                    <div class="flex flex-row flex-wrap items-center gap-2 mt-1 min-w-0">
                         @if(class_basename($task->taskable->getMorphClass()) == 'Person')
                             <x-mary-icon name="fas.user-circle" class="text-sm" />
-                            <span class="text-sm">
+                            <span class="text-sm min-w-0 wrap-anywhere">
                                 <a href="{{ route('laravel-crm.people.show', $task->taskable) }}" class="link link-hover link-primary">{{ $task->taskable->name }}</a>
                             </span>
                         @elseif(class_basename($task->taskable->getMorphClass()) == 'Organization')
                             <x-mary-icon name="fas.building" class="text-sm" />
-                            <span class="text-sm">
+                            <span class="text-sm min-w-0 wrap-anywhere">
                                 <a href="{{ route('laravel-crm.organizations.show', $task->taskable) }}" class="link link-hover link-primary">{{ $task->taskable->name }}</a>
                             </span>
                         @endif
                     </div>
                 @endif
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 shrink-0">
                 @canany(['edit crm tasks', 'delete crm tasks'])
                     <x-mary-dropdown right>
                         <x-slot:trigger>
@@ -73,15 +73,15 @@
                 {{-- Typed into a plain textarea: escaped, with its line breaks kept. --}}
                 <div>{!! nl2br(e($task->description)) !!}</div>
             @endif
-            <div class="flex flex-row gap-2">
+            <div class="flex flex-row flex-wrap gap-x-2 gap-y-1">
                 @if($task->ownerUser)
-                    <small>{{ ucfirst(__('laravel-crm::lang.requested_by')) }} <a href="{{ route('laravel-crm.users.show', $task->ownerUser) }}" class="link link-hover link-primary">{{ $task->ownerUser->name }}</a></small>
+                    <small class="min-w-0 wrap-anywhere">{{ ucfirst(__('laravel-crm::lang.requested_by')) }} <a href="{{ route('laravel-crm.users.show', $task->ownerUser) }}" class="link link-hover link-primary">{{ $task->ownerUser->name }}</a></small>
                 @endif
                 @if($task->ownerUser && $task->assignedToUser)
                     <small>|</small>
                 @endif
                 @if($task->assignedToUser)
-                    <small>{{ ucfirst(__('laravel-crm::lang.assigned_to')) }} <a href="{{ route('laravel-crm.users.show', $task->assignedToUser) }}" class="link link-hover link-primary">{{ $task->assignedToUser->name }}</a></small>
+                    <small class="min-w-0 wrap-anywhere">{{ ucfirst(__('laravel-crm::lang.assigned_to')) }} <a href="{{ route('laravel-crm.users.show', $task->assignedToUser) }}" class="link link-hover link-primary">{{ $task->assignedToUser->name }}</a></small>
                 @endif
             </div>
 

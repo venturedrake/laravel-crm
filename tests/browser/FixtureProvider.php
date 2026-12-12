@@ -9,6 +9,7 @@ use VentureDrake\LaravelCrm\Models\FieldModel;
 use VentureDrake\LaravelCrm\Models\File;
 use VentureDrake\LaravelCrm\Models\Order;
 use VentureDrake\LaravelCrm\Models\Organization;
+use VentureDrake\LaravelCrm\Models\Person;
 use VentureDrake\LaravelCrm\Models\Pipeline;
 use VentureDrake\LaravelCrm\Models\Product;
 use VentureDrake\LaravelCrm\Models\ProductPrice;
@@ -193,6 +194,47 @@ class FixtureProvider extends ServiceProvider
             // ?away= adds a wire:navigate link to that path (issue #162).
             Route::get('/fixture/activity-tabs/{id}', function ($id) {
                 return view()->file(__DIR__.'/page.blade.php', ['component' => 'crm-activity-tabs', 'parameters' => ['model' => Quote::findOrFail($id)], 'away' => request()->query('away')]);
+            });
+            // Issue #164: an organization and a person, each with a dated
+            // task, call, meeting and lunch logged as activities, so the
+            // show pages list them in Activity and in their own tabs.
+            Route::get('/fixture/activity-narrow', function () {
+                $user = Auth::user();
+                $owner = User::firstOrCreate(['email' => 'owner@example.test'], ['name' => 'Bartholomew Montgomery-Fitzwilliam', 'crm_access' => 1, 'password' => bcrypt('test')]);
+                $assignee = User::firstOrCreate(['email' => 'assignee@example.test'], ['name' => 'Anastasia Wolverhampton-Cholmondeley', 'crm_access' => 1, 'password' => bcrypt('test')]);
+                $records = [
+                    'organization' => Organization::create(['name' => 'Narrow Screen Holdings', 'user_owner_id' => $user->id]),
+                    'person' => Person::create(['first_name' => 'Narrow', 'last_name' => 'Screen', 'user_owner_id' => $user->id]),
+                ];
+                foreach ($records as $model) {
+                    $items = [
+                        $model->tasks()->create([
+                            'name' => 'Follow up on the quarterly pricing review with the procurement team',
+                            'start_at' => '2026-08-08 09:00:00', 'due_at' => '2026-09-18 17:30:00',
+                            'user_owner_id' => $owner->id, 'user_assigned_id' => $assignee->id,
+                        ]),
+                    ];
+                    foreach (['calls', 'meetings', 'lunches'] as $relation) {
+                        $items[] = $model->$relation()->create([
+                            'name' => 'Quarterly pricing review '.$relation,
+                            'start_at' => '2026-08-08 09:00:00', 'finish_at' => '2026-08-08 10:30:00',
+                        ]);
+                    }
+                    foreach ($items as $item) {
+                        $model->activities()->create([
+                            'causeable_type' => $user->getMorphClass(), 'causeable_id' => $user->id,
+                            'timelineable_type' => $model->getMorphClass(), 'timelineable_id' => $model->id,
+                            'recordable_type' => $item->getMorphClass(), 'recordable_id' => $item->id,
+                        ]);
+                    }
+                }
+
+                return array_map(fn ($model) => $model->id, $records);
+            });
+            Route::get('/fixture/show/{type}/{id}', function ($type, $id) {
+                $class = ['organization' => Organization::class, 'person' => Person::class][$type];
+
+                return view()->file(__DIR__.'/page.blade.php', ['component' => 'crm-'.$type.'-show', 'parameters' => [$type => $class::findOrFail($id)]]);
             });
             Route::get('/fixture/file-result/{id}', function ($id) {
                 return ['deleted' => File::withTrashed()->findOrFail($id)->trashed()];

@@ -1,18 +1,18 @@
 <x-mary-card class="border border-base-300 mt-2">
     <div class="grid gap-3">
-        <div class="flex justify-between items-start">
-            <div class="font-bold text-lg">
+        <div class="flex justify-between items-start gap-2">
+            <div class="font-bold text-lg min-w-0 flex-1 wrap-anywhere">
                 {{ $note->created_at->diffForHumans() }} - {{ $note->createdByUser->name }}<br />
                 @if($related)
-                    <div class="flex flex-row items-center gap-2 mt-1">
+                    <div class="flex flex-row flex-wrap items-center gap-2 mt-1 min-w-0">
                         @if(class_basename($note->noteable->getMorphClass()) == 'Person')
                             <x-mary-icon name="fas.user-circle" class="text-sm" />
-                            <span class="text-sm">
+                            <span class="text-sm min-w-0 wrap-anywhere">
                                 <a href="{{ route('laravel-crm.people.show', $note->noteable) }}" class="link link-hover link-primary">{{ $note->noteable->name }}</a>
                             </span>
                         @elseif(class_basename($note->noteable->getMorphClass()) == 'Organization')
                             <x-mary-icon name="fas.building" class="text-sm" />
-                            <span class="text-sm">
+                            <span class="text-sm min-w-0 wrap-anywhere">
                                 <a href="{{ route('laravel-crm.organizations.show', $note->noteable) }}" class="link link-hover link-primary">{{ $note->noteable->name }}</a>
                             </span>
                         @endif

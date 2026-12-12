@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Calendar
 - Payments
 
+### Fixed
+- **Activity date badges spilled out of their cards on narrow screens.** On task, call, meeting and lunch cards, a squeezed date badge wrapped its text past DaisyUI's fixed badge height. The badge row could not wrap, so on organization and person pages it also widened the page. The badge row now wraps, and a badge whose text wraps grows instead of spilling (a single-line badge keeps the `badge-sm` height). The title column shrinks and breaks long words, and the related link and the task "requested by / assigned to" line wrap. Notes and files get the same header classes; file names break anywhere. The same spill showed on desktop in the Activity tab, where the cards are half width. Fixes #164. Six item views changed, and the built `app-*.css` and `manifest.json` changed, so hosts must re-publish the assets. Covered by `tests/Feature/Livewire/ActivityItemNarrowLayoutTest.php` and `tests/browser/activity-badges-narrow.spec.js`
+
 ## 2.7.7 - 2026-12-11
 
 A bug-fix release. Read the [2.7.7 upgrade notes](docs/upgrading.md#277): the built JS changed, and 26 views changed.

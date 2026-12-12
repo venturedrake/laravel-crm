@@ -1,26 +1,26 @@
 <x-mary-card class="border border-base-300 mt-2">
     <div class="grid gap-3">
-        <div class="flex justify-between items-start">
-            <div class="font-bold text-lg">
+        <div class="flex justify-between items-start gap-2">
+            <div class="font-bold text-lg min-w-0 flex-1 wrap-anywhere">
                 {{ $meeting->name }}
-                <div class="flex flex-row gap-1 mt-1">
+                <div class="flex flex-row flex-wrap gap-1 mt-1">
                     @if($meeting->start_at)
-                        <x-mary-badge value="{{ ucfirst(__('laravel-crm::lang.start_at')) }} {{ $meeting->start_at->format('h:i A') }} on {{ $meeting->start_at->toFormattedDateString() }}" class="badge-soft badge-sm" />
+                        <x-mary-badge value="{{ ucfirst(__('laravel-crm::lang.start_at')) }} {{ $meeting->start_at->format('h:i A') }} on {{ $meeting->start_at->toFormattedDateString() }}" class="badge-soft badge-sm h-auto min-h-(--size) py-px leading-tight" />
                     @endif
                     @if($meeting->finish_at)
-                        <x-mary-badge value="{{ ucfirst(__('laravel-crm::lang.finish_at')) }} {{ $meeting->finish_at->format('h:i A') }} on {{ $meeting->finish_at->toFormattedDateString() }}" class="badge-soft badge-sm" />
+                        <x-mary-badge value="{{ ucfirst(__('laravel-crm::lang.finish_at')) }} {{ $meeting->finish_at->format('h:i A') }} on {{ $meeting->finish_at->toFormattedDateString() }}" class="badge-soft badge-sm h-auto min-h-(--size) py-px leading-tight" />
                     @endif
                 </div>
                 @if($related)
-                    <div class="flex flex-row items-center gap-2 mt-1">
+                    <div class="flex flex-row flex-wrap items-center gap-2 mt-1 min-w-0">
                         @if(class_basename($meeting->meetingable->getMorphClass()) == 'Person')
                             <x-mary-icon name="fas.user-circle" class="text-sm" />
-                            <span class="text-sm">
+                            <span class="text-sm min-w-0 wrap-anywhere">
                                 <a href="{{ route('laravel-crm.people.show', $meeting->meetingable) }}" class="link link-hover link-primary">{{ $meeting->meetingable->name }}</a>
                             </span>
                         @elseif(class_basename($meeting->meetingable->getMorphClass()) == 'Organization')
                             <x-mary-icon name="fas.building" class="text-sm" />
-                            <span class="text-sm">
+                            <span class="text-sm min-w-0 wrap-anywhere">
                                 <a href="{{ route('laravel-crm.organizations.show', $meeting->meetingable) }}" class="link link-hover link-primary">{{ $meeting->meetingable->name }}</a>
                             </span>
                         @endif

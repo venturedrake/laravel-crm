@@ -1,7 +1,7 @@
 <x-mary-card class="border border-base-300 mt-2">
     <div class="grid gap-3">
-        <div class="flex justify-between items-start">
-            <div class="font-bold text-lg">
+        <div class="flex justify-between items-start gap-2">
+            <div class="font-bold text-lg min-w-0 flex-1 wrap-anywhere">
                 <a href="#" wire:click.prevent="download" class="link link-hover link-primary">{{ $file->name }}</a>
                 <div class="flex flex-row gap-1 flex-wrap mt-1">
                     @if($file->mime)
@@ -22,15 +22,15 @@
                     @endif
                 </div>
                 @if($related)
-                    <div class="flex flex-row items-center gap-2 mt-1">
+                    <div class="flex flex-row flex-wrap items-center gap-2 mt-1 min-w-0">
                         @if(class_basename($file->fileable->getMorphClass()) == 'Person')
                             <x-mary-icon name="fas.user-circle" class="text-sm" />
-                            <span class="text-sm">
+                            <span class="text-sm min-w-0 wrap-anywhere">
                                 <a href="{{ route('laravel-crm.people.show', $file->fileable) }}" class="link link-hover link-primary">{{ $file->fileable->name }}</a>
                             </span>
                         @elseif(class_basename($file->fileable->getMorphClass()) == 'Organization')
                             <x-mary-icon name="fas.building" class="text-sm" />
-                            <span class="text-sm">
+                            <span class="text-sm min-w-0 wrap-anywhere">
                                 <a href="{{ route('laravel-crm.organizations.show', $file->fileable) }}" class="link link-hover link-primary">{{ $file->fileable->name }}</a>
                             </span>
                         @endif
