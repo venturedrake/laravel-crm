@@ -8,6 +8,7 @@ use VentureDrake\LaravelCrm\Models\Email;
 use VentureDrake\LaravelCrm\Models\Organization;
 use VentureDrake\LaravelCrm\Models\Phone;
 use VentureDrake\LaravelCrm\Repositories\OrganizationRepository;
+use VentureDrake\LaravelCrm\Support\AddressContent;
 
 class OrganizationService
 {
@@ -48,6 +49,18 @@ class OrganizationService
         return $organization;
     }
 
+    /**
+     * Create the organization a lead, deal, quote or order names by a new name.
+     *
+     * The address comes under either of two sets of keys (#167):
+     * - the legacy controllers and v1 forms send the column names: `line1`,
+     *   `line2`, `line3`, `city`, `state`, `code`, `country`;
+     * - the Livewire lead and deal forms send `address_line_1`,
+     *   `address_line_2`, `address_line_3`, `address_suburb`, `address_state`,
+     *   `address_postcode`, `address_country`.
+     *
+     * No address is saved when nothing but the country was given.
+     */
     public function createFromRelated($request)
     {
         $organization = Organization::create([
@@ -64,19 +77,44 @@ class OrganizationService
             'user_owner_id' => $request->user_owner_id ?? auth()->user()->id,
         ]);
 
-        $organization->addresses()->create([
-            'external_id' => Uuid::uuid4()->toString(),
-            'line1' => $request->line1,
-            'line2' => $request->line2,
-            'line3' => $request->line3,
-            'suburb' => $request->suburb,
-            'state' => $request->state,
-            'code' => $request->code,
-            'country' => $request->country,
-            'primary' => 1,
-        ]);
+        $address = [
+            'line1' => $this->requestValue($request, ['line1', 'address_line_1']),
+            'line2' => $this->requestValue($request, ['line2', 'address_line_2']),
+            'line3' => $this->requestValue($request, ['line3', 'address_line_3']),
+            'city' => $this->requestValue($request, ['city', 'suburb', 'address_suburb']),
+            'state' => $this->requestValue($request, ['state', 'address_state']),
+            'code' => $this->requestValue($request, ['code', 'address_postcode']),
+            'country' => $this->requestValue($request, ['country', 'address_country']),
+        ];
+
+        // The forms prefill the country, so an address nobody typed into still
+        // arrives with one. Don't save that as the organization's address.
+        if (! AddressContent::isBlank($address)) {
+            $organization->addresses()->create([
+                'external_id' => Uuid::uuid4()->toString(),
+                ...$address,
+                'primary' => 1,
+            ]);
+        }
 
         return $organization;
+    }
+
+    /**
+     * The first non-blank value among the given request keys, so a blank key
+     * of one set doesn't hide a filled key of the other.
+     */
+    protected function requestValue($request, array $keys)
+    {
+        foreach ($keys as $key) {
+            $value = $request->input($key);
+
+            if (trim((string) $value) !== '') {
+                return $value;
+            }
+        }
+
+        return null;
     }
 
     public function update(Organization $organization, $request)
