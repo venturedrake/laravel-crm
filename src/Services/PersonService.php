@@ -9,6 +9,7 @@ use VentureDrake\LaravelCrm\Models\Organization;
 use VentureDrake\LaravelCrm\Models\Person;
 use VentureDrake\LaravelCrm\Models\Phone;
 use VentureDrake\LaravelCrm\Repositories\PersonRepository;
+use VentureDrake\LaravelCrm\Support\AddressContent;
 
 class PersonService
 {
@@ -210,7 +211,15 @@ class PersonService
 
         if ($addresses) {
             foreach ($addresses as $addressRequest) {
-                if ($addressRequest['id'] && $address = Address::find($addressRequest['id'])) {
+                // The form adds an empty address with the default country
+                // when there is none (#168). A blank address is not saved;
+                // one that was saved before is left out of $addressIds, so
+                // the loop below deletes it.
+                if (AddressContent::isBlank($addressRequest)) {
+                    continue;
+                }
+
+                if (($addressRequest['id'] ?? null) && $address = Address::find($addressRequest['id'])) {
                     $address->update([
                         'address_type_id' => $addressRequest['type'] ?? null,
                         'address' => $addressRequest['address'] ?? null,
