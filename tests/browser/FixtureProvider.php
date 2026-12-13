@@ -3,10 +3,12 @@
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 use VentureDrake\LaravelCrm\Models\Delivery;
 use VentureDrake\LaravelCrm\Models\Field;
 use VentureDrake\LaravelCrm\Models\FieldModel;
 use VentureDrake\LaravelCrm\Models\File;
+use VentureDrake\LaravelCrm\Models\Label;
 use VentureDrake\LaravelCrm\Models\Note;
 use VentureDrake\LaravelCrm\Models\Order;
 use VentureDrake\LaravelCrm\Models\Organization;
@@ -280,6 +282,60 @@ class FixtureProvider extends ServiceProvider
                 $product->fields()->create(['field_id' => $field->id, 'value' => 'https://example.test/datasheets/industrial-grade-stainless-steel-hydraulic-pressure-regulator.pdf']);
 
                 return ['product' => $product->id];
+            });
+            // Issue #169: a person and an organization with a long unbroken
+            // name, email, address and LinkedIn handle, labels, a custom
+            // field, each other as a related contact, and a task and a call
+            // logged as activities, so their show pages are as wide as they get.
+            Route::get('/fixture/contact-narrow', function () {
+                $user = Auth::user();
+                $records = [
+                    'organization' => Organization::create([
+                        'name' => 'Consolidated-International-Hydraulic-Engineering-Holdings',
+                        'vat_number' => 'GB123456789', 'number_of_employees' => 250,
+                        'linkedin' => 'consolidated-international-hydraulic-engineering-holdings',
+                        'description' => 'An organization for the narrow screen test.', 'user_owner_id' => $user->id,
+                    ]),
+                    'person' => Person::create([
+                        'first_name' => 'Maximilian', 'middle_name' => 'Alexander', 'last_name' => 'Wolverhampton-Cholmondeley-Fitzwilliam-Montgomery',
+                        'description' => 'A person for the narrow screen test.', 'user_owner_id' => $user->id,
+                    ]),
+                ];
+                $field = Field::firstOrCreate(['name' => 'Procurement portal'], ['type' => 'text']);
+                foreach ($records as $model) {
+                    $model->phones()->create(['number' => '+61 2 9876 5432', 'type' => 'work', 'primary' => true]);
+                    $model->emails()->create(['address' => 'procurement.department.head@consolidated-hydraulic-engineering.example.com', 'type' => 'work', 'primary' => true]);
+                    $model->addresses()->create([
+                        'external_id' => Str::uuid()->toString(),
+                        'line1' => 'Level 42, International Towers Sydney', 'line2' => 'Tower Three, 300 Barangaroo Avenue',
+                        'city' => 'Barangaroo', 'state' => 'NSW', 'code' => '2000', 'country' => 'Australia', 'primary' => true,
+                    ]);
+                    foreach (['Enterprise', 'Key account', 'Hydraulics'] as $name) {
+                        $model->labels()->attach(Label::firstOrCreate(['name' => $name], ['hex' => '05b3a9'])->id);
+                    }
+                    $model->fields()->create(['field_id' => $field->id, 'value' => 'https://procurement.example.test/suppliers/consolidated-international-hydraulic-engineering-holdings']);
+
+                    $items = [
+                        $model->tasks()->create([
+                            'name' => 'Follow up on the quarterly pricing review with the procurement team',
+                            'start_at' => '2026-08-08 09:00:00', 'due_at' => '2026-09-18 17:30:00', 'user_owner_id' => $user->id,
+                        ]),
+                        $model->calls()->create(['name' => 'Quarterly pricing review call', 'start_at' => '2026-08-08 09:00:00', 'finish_at' => '2026-08-08 10:30:00']),
+                    ];
+                    foreach ($items as $item) {
+                        $model->activities()->create([
+                            'causeable_type' => $user->getMorphClass(), 'causeable_id' => $user->id,
+                            'timelineable_type' => $model->getMorphClass(), 'timelineable_id' => $model->id,
+                            'recordable_type' => $item->getMorphClass(), 'recordable_id' => $item->id,
+                        ]);
+                    }
+                }
+                // Each is the other's related contact, as RelatedPeople saves it.
+                foreach ([[$records['organization'], $records['person']], [$records['person'], $records['organization']]] as [$model, $other]) {
+                    $model->contacts()->create(['entityable_type' => $other->getMorphClass(), 'entityable_id' => $other->id]);
+                }
+
+                return array_map(fn ($model) => $model->id, $records);
             });
             Route::get('/fixture/show/{type}/{id}', function ($type, $id) {
                 $class = ['organization' => Organization::class, 'person' => Person::class, 'product' => Product::class][$type];

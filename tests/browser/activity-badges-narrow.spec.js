@@ -63,12 +63,6 @@ for (const type of ['organization', 'person']) {
             await page.request.get('/fixture/start');
             const ids = await (await page.request.get('/fixture/activity-narrow')).json();
             await page.goto(`/fixture/show/${type}/${ids[type]}`);
-            // Known, separate overflow: Mary's tab strip (seven nowrap labels,
-            // ~522px) sets the min-content width of the show page's single
-            // `auto` grid track on mobile, so it widens the page on its own.
-            // Take its intrinsic width out so the page-width check below still
-            // catches anything else, the activity cards included.
-            await page.addStyleTag({ content: '.tabs { contain: inline-size; }' });
 
             for (const tab of tabs) {
                 await page.locator('label.tab', { hasText: new RegExp(`^\\s*${tab.name}\\s*$`) }).click();
