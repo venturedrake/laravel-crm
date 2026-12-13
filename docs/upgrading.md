@@ -178,16 +178,46 @@ exists and composer reports the script returned a non-zero exit code. Delete the
 
 ## Version-specific notes
 
-## Unreleased (next patch, 2.7.8)
+## 2.7.8
+
+This is a bug-fix release. Run these commands in the host application when upgrading from 2.7.7.
+
+```bash
+composer update venturedrake/laravel-crm
+php artisan laravelcrm:update
+```
+
+This patch adds no migrations or config keys. The Artisan command advances the `db_version`
+marker to 2.7.8.
+
+### Assets rebuilt
+
+The fix for activity date badges on narrow screens (#164) adds CSS classes, so this release ships
+a new `app-*.css` build and `manifest.json`. The composer hook (`laravelcrm:upgrade`) republishes
+them, and `laravelcrm:update` runs it too. If your deploy skips the composer hook, republish the
+assets with `php artisan laravelcrm:upgrade`. **Until you do, activity date badges still spill out
+of their cards on narrow screens.**
+
+### Behaviour change: blank addresses are not saved
+
+The person and organization create and edit forms add an empty address row with the default
+country when the record has no address. That row was saved as a country-only address. It is now
+skipped, and a blank, country-only address saved before this release is deleted the next time the
+person or organization is saved (#168). A new organization typed in on a lead or deal also gets no
+address when only the prefilled country was given (#167).
 
 ### Views to re-publish
 
-If you have published views into `resources/views/vendor/laravel-crm`, these unreleased fixes
-change these:
+If you have published views into `resources/views/vendor/laravel-crm`, this release changes these:
 
 | View | What you miss if you keep the old copy |
 |---|---|
+| `livewire/calls/call-item.blade.php`, `livewire/files/file-item.blade.php`, `livewire/lunches/lunch-item.blade.php`, `livewire/meetings/meeting-item.blade.php`, `livewire/notes/note-item.blade.php`, `livewire/tasks/task-item.blade.php` | The fix for activity date badges (#164). An old copy still has badges spilling out of their cards on narrow screens |
+| `livewire/products/product-show.blade.php`, `components/custom-field-values/_row.blade.php` | The fix for the product page on narrow screens (#165). An old copy still has the product page scrolling sideways |
 | `livewire/notes/note-item.blade.php` | The warning shown when a note is changed in another copy on the page while you edit it (#166). The other copies still refresh, and Edit still loads the latest text, with the old view |
+| `livewire/people/person-show.blade.php`, `livewire/organizations/organization-show.blade.php`, `livewire/related-people.blade.php`, `livewire/related-organizations.blade.php` | The fix for the person and organization pages on narrow screens (#169). An old copy still has the page scrolling sideways |
+
+If you upgrade from an earlier version, also follow the 2.7.7 notes.
 
 ## 2.7.7
 
