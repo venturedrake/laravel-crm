@@ -29,7 +29,7 @@
                 @if($product->xeroItem)<x-crm-xero-icon />@endif
             @endscope
             @scope('cell_price', $product)
-                {{ (isset($product->getDefaultPrice()->unit_price)) ? money($product->getDefaultPrice()->unit_price ?? null, $product->getDefaultPrice()->currency) : null }}
+                {{ (isset($product->getDefaultPrice()->unit_price)) ? crm_money($product->getDefaultPrice()->unit_price ?? null, $product->getDefaultPrice()->currency) : null }}
             @endscope
             @scope('cell_tax_rate', $product)
                 {{ $product->tax_rate ?? $product->taxRate->rate ?? 0 }}%   

@@ -56,7 +56,7 @@
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.value')) }}</strong>
                         <span>
-                       {{ money($lead->amount, $lead->currency) }}
+                       {{ crm_money($lead->amount, $lead->currency) }}
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">

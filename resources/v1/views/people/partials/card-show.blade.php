@@ -107,7 +107,7 @@
                     <hr />
                     @foreach($person->deals as $deal)
                         <p>{{ $deal->title }}<br />
-                            <small>{{ money($deal->amount, $deal->currency) }}</small></p>
+                            <small>{{ crm_money($deal->amount, $deal->currency) }}</small></p>
                     @endforeach
                 @endcan
             </div>

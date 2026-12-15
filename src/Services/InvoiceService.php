@@ -105,7 +105,7 @@ class InvoiceService
                             'product_variation_id' => $this->variationIdFor($invoiceLine['id'], $invoiceLine['product_variation_id'] ?? null, $this->sourceVariationId(OrderProduct::class, $invoiceLine['order_product_id'] ?? null)),
                             'quantity' => $invoiceLine['quantity'],
                             'price' => $invoiceLine['unit_price'],
-                            ...$this->lineValues($invoiceLine, $taxRate, $orderProduct, $invoice->id),
+                            ...$this->lineValues($invoiceLine, $taxRate, $orderProduct, $invoice->id, $request->currency),
                             'tax_rate' => $taxRate ?? 0,
                             'currency' => $request->currency,
                             'order_product_id' => $invoiceLine['order_product_id'] ?? null,
@@ -197,7 +197,7 @@ class InvoiceService
                                 // against, never one the request names.
                                 $pricing = $settled && $this->lineUnchanged($line, $invoiceLine)
                                     ? []
-                                    : [...$this->lineValues($line, $taxRate, $invoiceLine->orderProduct, $invoice->id), 'tax_rate' => $taxRate ?? 0];
+                                    : [...$this->lineValues($line, $taxRate, $invoiceLine->orderProduct, $invoice->id, $request->currency), 'tax_rate' => $taxRate ?? 0];
 
                                 $invoiceLine->update([
                                     'product_id' => $line['id'],
@@ -238,7 +238,7 @@ class InvoiceService
                                 'product_variation_id' => $this->variationIdFor($line['id'], $line['product_variation_id'] ?? null),
                                 'quantity' => $line['quantity'],
                                 'price' => $line['unit_price'],
-                                ...$this->lineValues($line, $taxRate),
+                                ...$this->lineValues($line, $taxRate, null, null, $request->currency),
                                 'tax_rate' => $taxRate ?? 0,
                                 'currency' => $request->currency,
                                 'comments' => $line['comments'],
@@ -429,21 +429,22 @@ class InvoiceService
      * last showed - a follow-up invoice from an order used to carry the order
      * line's full amount against the part quantity still outstanding.
      *
-     * In dollars, as the line mutators take them.
+     * In dollars, as the line mutators take them. Rounded to the invoice
+     * currency's smallest unit, so a yen invoice bills whole yen.
      *
      * @return array{amount: float, tax_amount: float}
      */
-    private function lineValues(array $line, $taxRate, ?OrderProduct $orderProduct = null, ?int $exceptInvoiceId = null): array
+    private function lineValues(array $line, $taxRate, ?OrderProduct $orderProduct = null, ?int $exceptInvoiceId = null, ?string $currency = null): array
     {
-        $priceCents = Money::toInteger($line['unit_price'] ?? null) ?? 0;
+        $priceCents = Money::toInteger($line['unit_price'] ?? null, $currency) ?? 0;
 
         // A line drawing down an order line bills the exact remainder when
         // it takes the last of it - see OrderProduct::invoiceLineCents().
         if ($orderProduct) {
-            $cents = $orderProduct->invoiceLineCents($line['quantity'], $priceCents, $taxRate ?? 0, $exceptInvoiceId);
+            $cents = $orderProduct->invoiceLineCents($line['quantity'], $priceCents, $taxRate ?? 0, $exceptInvoiceId, $currency);
         } else {
-            $amount = LineAmount::amountCents($priceCents, $line['quantity']);
-            $cents = ['amount' => $amount, 'tax' => LineAmount::taxCents($amount, $taxRate ?? 0)];
+            $amount = LineAmount::amountCents($priceCents, $line['quantity'], $currency);
+            $cents = ['amount' => $amount, 'tax' => LineAmount::taxCents($amount, $taxRate ?? 0, $currency)];
         }
 
         return [

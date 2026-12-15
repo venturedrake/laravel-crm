@@ -80,9 +80,9 @@
                     <tbody>
                     @foreach($product->productPrices as $productPrice)
                         <tr>
-                            <th>{{ money($productPrice->unit_price ?? null, $productPrice->currency) }}</th>
-                           {{-- <td>{{ money($productPrice->cost_per_unit ?? null, $productPrice->cost_per_unit) }}</td>
-                            <td>{{ money($productPrice->direct_cost ?? null, $productPrice->direct_cost) }}</td>--}}
+                            <th>{{ crm_money($productPrice->unit_price ?? null, $productPrice->currency) }}</th>
+                           {{-- <td>{{ crm_money($productPrice->cost_per_unit ?? null, $productPrice->cost_per_unit) }}</td>
+                            <td>{{ crm_money($productPrice->direct_cost ?? null, $productPrice->direct_cost) }}</td>--}}
                             <td>{{ $productPrice->currency }}</td>
                         </tr>
                     @endforeach

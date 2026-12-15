@@ -31,3 +31,25 @@ test('the form helper takes masked dollar prices', function () {
         ->and(LineAmount::forForm('1,200.00', 4, 10))->toBe(['amount' => 480000, 'tax' => 48000])
         ->and(LineAmount::forForm(null, 4, null))->toBe(['amount' => 0, 'tax' => 0]);
 });
+
+test('a zero-decimal currency rounds tax to a whole unit', function () {
+    // ¥205 at 10% is ¥20.5 of tax, which yen cannot hold.
+    expect(LineAmount::taxCents(20500, 10, 'JPY'))->toBe(2100)
+        ->and(LineAmount::taxCents(20500, 10))->toBe(2050)
+        ->and(LineAmount::taxCents(20500, 10, 'USD'))->toBe(2050);
+});
+
+test('a zero-decimal currency rounds a line amount to a whole unit', function () {
+    // ¥205 x 1.5 is ¥307.5.
+    expect(LineAmount::amountCents(20500, 1.5, 'JPY'))->toBe(30800)
+        ->and(LineAmount::amountCents(20500, 1.5, 'USD'))->toBe(30750)
+        // Rounded to the yen in one step: 307.495 is not pushed up to a
+        // half yen by rounding to the cent first.
+        ->and(LineAmount::amountCents(30749.5, 1, 'JPY'))->toBe(30700);
+});
+
+test('the form helper rounds a zero-decimal price and line', function () {
+    expect(LineAmount::forForm('100.5', 2, 10, 'JPY'))->toBe(['amount' => 20200, 'tax' => 2000])
+        ->and(LineAmount::forForm('205', 1, 10, 'JPY'))->toBe(['amount' => 20500, 'tax' => 2100])
+        ->and(LineAmount::forForm('333.33', 2.5, 10, 'USD'))->toBe(['amount' => 83333, 'tax' => 8333]);
+});

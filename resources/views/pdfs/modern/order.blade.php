@@ -96,9 +96,9 @@
             @foreach($order->orderProducts->whereNotNull('product_id')->sortBy([['order', 'asc'], ['created_at', 'asc']]) as $orderProduct)
                 <tr>
                     <td>{{ $orderProduct->displayName() }}</td>
-                    <td class="modern-num">{{ money($orderProduct->price ?? null, $orderProduct->currency) }}</td>
+                    <td class="modern-num">{{ crm_money($orderProduct->price ?? null, $orderProduct->currency) }}</td>
                     <td class="modern-num">{{ $orderProduct->quantity }}</td>
-                    <td class="modern-num">{{ money($orderProduct->amount ?? null, $orderProduct->currency) }}</td>
+                    <td class="modern-num">{{ crm_money($orderProduct->amount ?? null, $orderProduct->currency) }}</td>
                     <td>{{ $orderProduct->comments }}</td>
                 </tr>
             @endforeach
@@ -113,21 +113,21 @@
                     <table>
                         <tr>
                             <td class="modern-totals-label">{{ ucfirst(__('laravel-crm::lang.sub_total')) }}</td>
-                            <td class="modern-totals-value">{{ money($order->subtotal, $order->currency) }}</td>
+                            <td class="modern-totals-value">{{ crm_money($order->subtotal, $order->currency) }}</td>
                         </tr>
                         @if($order->discount > 0)
                             <tr>
                                 <td class="modern-totals-label">{{ ucfirst(__('laravel-crm::lang.discount')) }}</td>
-                                <td class="modern-totals-value">{{ money($order->discount, $order->currency) }}</td>
+                                <td class="modern-totals-value">{{ crm_money($order->discount, $order->currency) }}</td>
                             </tr>
                         @endif
                         <tr>
                             <td class="modern-totals-label">{{ ucfirst(__('laravel-crm::lang.tax')) }}</td>
-                            <td class="modern-totals-value">{{ money($order->tax, $order->currency) }}</td>
+                            <td class="modern-totals-value">{{ crm_money($order->tax, $order->currency) }}</td>
                         </tr>
                         <tr class="modern-totals-final">
                             <td class="modern-totals-label">{{ ucfirst(__('laravel-crm::lang.total')) }}</td>
-                            <td class="modern-totals-value">{{ money($order->total, $order->currency) }}</td>
+                            <td class="modern-totals-value">{{ crm_money($order->total, $order->currency) }}</td>
                         </tr>
                     </table>
                 </td>

@@ -284,8 +284,9 @@ class PdfSampleData
      *
      * Prices, tax amounts, and totals are expressed in dollars — the model
      * setters (setPriceAttribute / setAmountAttribute / setTaxAmountAttribute)
-     * multiply by 100 to store as cents, so the on-model values round-trip
-     * through the money() helper for display.
+     * multiply by 100 to store as integers, so the on-model values round-trip
+     * through the crm_money() helper for display (it reads that x100 scale
+     * in any currency; money() would read it as the currency's minor units).
      *
      * @return array<int, array{name:string, description:string, quantity:float, price:int, tax_amount:int, amount:int}>
      */
@@ -316,12 +317,10 @@ class PdfSampleData
             [
                 'name' => 'Sample service',
                 'description' => 'Third fabricated line item — a service instead of a product.',
-                // Keep price an integer: the money mutators multiply by 100,
-                // and money() reads an int as minor units but a float as a
-                // major amount — so a decimal price here renders as
-                // $31,667.00 instead of $316.67. 5 x 190 keeps the row
-                // self-consistent and the 950 amount summing into the 3450
-                // subtotal.
+                // Keep price a whole number, so the sample renders the same
+                // in a zero-decimal currency (JPY) as in USD. 5 x 190 keeps
+                // the row self-consistent and the 950 amount summing into
+                // the 3450 subtotal.
                 'quantity' => 5,
                 'price' => 190,
                 'tax_amount' => 95,

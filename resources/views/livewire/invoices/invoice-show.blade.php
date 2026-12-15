@@ -212,16 +212,16 @@
                                         </div>
                                     @endif
                                 </td>
-                                <td>{{ money($invoiceProduct->price ?? null, $invoiceProduct->currency) }}</td>
+                                <td>{{ crm_money($invoiceProduct->price ?? null, $invoiceProduct->currency) }}</td>
                                 <td>{{ $invoiceProduct->quantity }}</td>
-                                <td>{{ money($invoiceProduct->tax_amount ?? null, $invoiceProduct->currency) }}</td>
+                                <td>{{ crm_money($invoiceProduct->tax_amount ?? null, $invoiceProduct->currency) }}</td>
                                 <td>
                                     @if(! \VentureDrake\LaravelCrm\Http\Helpers\CheckAmount\lineAmount($invoiceProduct))
                                         <span data-toggle="tooltip" data-placement="top" title="Error with amount" class="text-danger">
-                                    {{ money($invoiceProduct->amount ?? null, $invoiceProduct->currency) }}
+                                    {{ crm_money($invoiceProduct->amount ?? null, $invoiceProduct->currency) }}
                                     </span>
                                     @else
-                                        {{ money($invoiceProduct->amount ?? null, $invoiceProduct->currency) }}
+                                        {{ crm_money($invoiceProduct->amount ?? null, $invoiceProduct->currency) }}
                                     @endif
                                 </td>
                             </tr>
@@ -234,7 +234,7 @@
                             <td></td>
                             <td><strong>{{ ucfirst(__('laravel-crm::lang.sub_total')) }}</strong></td>
                             <td>
-                                {{ money($invoice->subtotal, $invoice->currency) }}
+                                {{ crm_money($invoice->subtotal, $invoice->currency) }}
                             </td>
                         </tr>
                         <tr>
@@ -243,7 +243,7 @@
                             <td></td>
                             <td><strong>{{ ucfirst(__('laravel-crm::lang.tax')) }}</strong></td>
                             <td>
-                                {{ money($invoice->tax, $invoice->currency) }}
+                                {{ crm_money($invoice->tax, $invoice->currency) }}
                             </td>
                         </tr>
                         <tr>
@@ -252,19 +252,19 @@
                             <td></td>
                             <td><strong>{{ ucfirst(__('laravel-crm::lang.total')) }}</strong></td>
                             <td>
-                                {{ money($invoice->total, $invoice->currency) }}
+                                {{ crm_money($invoice->total, $invoice->currency) }}
                             </td>
                         </tr>
                         @if($paidCents > 0 || $invoice->fully_paid_at)
                             <tr>
                                 <td colspan="3"></td>
                                 <td><strong>{{ ucfirst(__('laravel-crm::lang.amount_paid')) }}</strong></td>
-                                <td>{{ money($paidCents, $invoice->currency) }}</td>
+                                <td>{{ crm_money($paidCents, $invoice->currency) }}</td>
                             </tr>
                             <tr>
                                 <td colspan="3"></td>
                                 <td><strong>{{ ucfirst(__('laravel-crm::lang.balance_due')) }}</strong></td>
-                                <td>{{ money($balanceDueCents, $invoice->currency) }}</td>
+                                <td>{{ crm_money($balanceDueCents, $invoice->currency) }}</td>
                             </tr>
                         @endif
                         </tfoot>

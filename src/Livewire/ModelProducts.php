@@ -691,24 +691,28 @@ class ModelProducts extends Component
         $taxRate = $this->resolveTaxRate($product);
 
         if ($keepAmount) {
-            $amount = Money::toInteger($this->products[$index]['amount'] ?? 0) ?? 0;
-            $line = ['amount' => $amount, 'tax' => LineAmount::taxCents($amount, $taxRate)];
+            $amount = Money::toInteger($this->products[$index]['amount'] ?? 0, $this->currency) ?? 0;
+            $line = ['amount' => $amount, 'tax' => LineAmount::taxCents($amount, $taxRate, $this->currency)];
         } elseif ($orderProduct = $this->invoicedOrderProduct($index)) {
             // An invoice line taking the last of an order line bills exactly
             // what is left of it, as InvoiceService does.
             $line = $orderProduct->invoiceLineCents(
                 $this->products[$index]['quantity'] ?? 1,
-                Money::toInteger($this->products[$index]['unit_price'] ?? 0) ?? 0,
+                Money::toInteger($this->products[$index]['unit_price'] ?? 0, $this->currency) ?? 0,
                 $taxRate,
                 $this->model instanceof Invoice ? $this->model->id : null,
+                $this->currency,
             );
         } else {
             // In cents, the same way the CheckAmount helpers price the saved
-            // line, so the two cannot disagree on a half-cent boundary.
+            // line, so the two cannot disagree on a half-cent boundary - and
+            // rounded to a whole unit in a currency like JPY that has no
+            // cents.
             $line = LineAmount::forForm(
                 $this->products[$index]['unit_price'] ?? 0,
                 $this->products[$index]['quantity'] ?? 1,
                 $taxRate,
+                $this->currency,
             );
         }
 
@@ -782,8 +786,8 @@ class ModelProducts extends Component
         $tax = 0;
 
         foreach ($this->products as $product) {
-            $subTotal += Money::toInteger($product['amount'] ?? 0) ?? 0;
-            $tax += Money::toInteger($product['tax_amount'] ?? 0) ?? 0;
+            $subTotal += Money::toInteger($product['amount'] ?? 0, $this->currency) ?? 0;
+            $tax += Money::toInteger($product['tax_amount'] ?? 0, $this->currency) ?? 0;
         }
 
         $this->sub_total = round($subTotal / 100, 2);

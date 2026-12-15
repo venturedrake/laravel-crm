@@ -1,8 +1,8 @@
 Hi,
 
-Here's invoice {{ $invoice->invoice_id }} for {{ money($invoice->total, $invoice->currency) }}.
+Here's invoice {{ $invoice->invoice_id }} for {{ crm_money($invoice->total, $invoice->currency) }}.
 
-The amount outstanding of {{ money($invoice->total, $invoice->currency) }} is due on {{ $invoice->due_date->format('d M Y') }}.
+The amount outstanding of {{ crm_money($invoice->total, $invoice->currency) }} is due on {{ $invoice->due_date->format('d M Y') }}.
 
 View and pay your invoice online: [Online Invoice Link]
 

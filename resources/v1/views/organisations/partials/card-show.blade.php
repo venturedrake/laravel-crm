@@ -70,7 +70,7 @@
                     <dt class="col-sm-3 text-right">{{ ucfirst(__('laravel-crm::lang.number_of_employees')) }}</dt>
                     <dd class="col-sm-9">{{ $organization->number_of_employees }}</dd>
                     <dt class="col-sm-3 text-right">{{ ucfirst(__('laravel-crm::lang.annual_revenue')) }}</dt>
-                    <dd class="col-sm-9">{{ money($organization->annual_revenue, \VentureDrake\LaravelCrm\Support\Money::crmCurrency()) }}</dd>
+                    <dd class="col-sm-9">{{ crm_money($organization->annual_revenue, \VentureDrake\LaravelCrm\Support\Money::crmCurrency()) }}</dd>
                     <dt class="col-sm-3 text-right">{{ ucfirst(__('laravel-crm::lang.linkedin')) }}</dt>
                     <dd class="col-sm-9">https://linkedin.com/company/{{ $organization->linkedin }}</dd>
                     <dt class="col-sm-3 text-right">{{ ucfirst(__('laravel-crm::lang.description')) }}</dt>
@@ -115,7 +115,7 @@
                     <hr />
                     @foreach($organization->deals as $deal)
                         <p>{{ $deal->title }}<br />
-                            <small>{{ money($deal->amount, $deal->currency) }}</small></p>
+                            <small>{{ crm_money($deal->amount, $deal->currency) }}</small></p>
                     @endforeach
                 @endcan
             </div>

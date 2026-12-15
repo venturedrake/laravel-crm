@@ -49,7 +49,7 @@
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.value')) }}</strong>
                         <span>
-                       {{ money($deal->amount, $deal->currency) }}
+                       {{ crm_money($deal->amount, $deal->currency) }}
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
@@ -139,9 +139,9 @@
                             @foreach($dealProducts as $dealProduct)
                                 <tr> 
                                     <td class="px-0">{{ $dealProduct->displayName() }}</td>
-                                    <td>{{ money($dealProduct->price ?? null, $dealProduct->currency) }}</td>
+                                    <td>{{ crm_money($dealProduct->price ?? null, $dealProduct->currency) }}</td>
                                     <td>{{ $dealProduct->quantity }}</td>
-                                    <th>{{ money($dealProduct->amount ?? null, $dealProduct->currency) }}</th>
+                                    <th>{{ crm_money($dealProduct->amount ?? null, $dealProduct->currency) }}</th>
                                 </tr>
                             @endforeach
                         </tbody>

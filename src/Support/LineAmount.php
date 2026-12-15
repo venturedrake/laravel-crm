@@ -13,17 +13,22 @@ namespace VentureDrake\LaravelCrm\Support;
  *
  * Here the quantity is scaled to its stored thousandths first, so the product
  * is an exact integer and a half-cent boundary rounds half-up every time.
+ *
+ * Given the document's currency, each figure is also rounded to the smallest
+ * amount that currency has - a whole yen for JPY - so a yen line never
+ * carries a fraction of a yen the display cannot show.
  */
 class LineAmount
 {
     /**
-     * Price (in cents) times quantity, rounded to the cent.
+     * Price (in cents) times quantity, rounded to the cent - or, given a
+     * currency, to that currency's smallest unit.
      */
-    public static function amountCents($priceCents, $quantity): int
+    public static function amountCents($priceCents, $quantity, ?string $currency = null): int
     {
         $quantityThousandths = (int) round(Quantity::toFloat($quantity) * 1000);
 
-        return (int) round(((float) $priceCents * $quantityThousandths) / 1000);
+        return self::roundTo(((float) $priceCents * $quantityThousandths) / 1000, $currency);
     }
 
     /**
@@ -33,9 +38,9 @@ class LineAmount
      * up, so a result that is really on the half cent is not read as a hair
      * below it.
      */
-    public static function taxCents(int $amountCents, $rate): int
+    public static function taxCents(int $amountCents, $rate, ?string $currency = null): int
     {
-        return (int) round(round($amountCents * (float) $rate / 100, 6));
+        return self::roundTo(round($amountCents * (float) $rate / 100, 6), $currency);
     }
 
     /**
@@ -44,13 +49,26 @@ class LineAmount
      *
      * @return array{amount: int, tax: int}
      */
-    public static function forForm($unitPrice, $quantity, $rate): array
+    public static function forForm($unitPrice, $quantity, $rate, ?string $currency = null): array
     {
-        $amount = self::amountCents(Money::toInteger($unitPrice) ?? 0, $quantity);
+        $amount = self::amountCents(Money::toInteger($unitPrice, $currency) ?? 0, $quantity, $currency);
 
         return [
             'amount' => $amount,
-            'tax' => self::taxCents($amount, $rate ?? 0),
+            'tax' => self::taxCents($amount, $rate ?? 0, $currency),
         ];
+    }
+
+    /**
+     * Round an exact amount in cents, half-up, to the cent - or to the
+     * currency's smallest unit (100 cents for JPY) in one step, so a value
+     * just under a half yen is not pushed over it by rounding to the cent
+     * first.
+     */
+    private static function roundTo(float $cents, ?string $currency): int
+    {
+        $step = $currency === null || $currency === '' ? 1 : Money::storedStep($currency);
+
+        return (int) (round($cents / $step) * $step);
     }
 }

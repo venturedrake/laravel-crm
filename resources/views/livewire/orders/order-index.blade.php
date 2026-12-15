@@ -56,14 +56,14 @@
                 @if($subTotalError)
                     <x-mary-popover>
                         <x-slot:trigger>
-                            <span class="text-red-600">{{ money($order->subtotal, $order->currency) }}</span>
+                            <span class="text-red-600">{{ crm_money($order->subtotal, $order->currency) }}</span>
                         </x-slot:trigger>
                         <x-slot:content class="border border-danger text-red-600">
                             Error with sub total
                         </x-slot:content>
                     </x-mary-popover>    
                 @else
-                    {{ money($order->subtotal, $order->currency) }}
+                    {{ crm_money($order->subtotal, $order->currency) }}
                 @endif
             @endscope
             @scope('cell_tax', $order)
@@ -73,14 +73,14 @@
                 @if($taxError)
                     <x-mary-popover>
                         <x-slot:trigger>
-                            <span class="text-red-600">{{ money($order->tax, $order->currency) }}</span>
+                            <span class="text-red-600">{{ crm_money($order->tax, $order->currency) }}</span>
                         </x-slot:trigger>
                         <x-slot:content class="border border-danger text-red-600">
                             Error with tax
                         </x-slot:content>
                     </x-mary-popover>
                 @else
-                    {{ money($order->tax, $order->currency) }}
+                    {{ crm_money($order->tax, $order->currency) }}
                 @endif
             @endscope
             @scope('cell_total', $order)
@@ -90,14 +90,14 @@
                 @if($totalError)
                     <x-mary-popover>
                         <x-slot:trigger>
-                            <span class="text-red-600">{{ money($order->total, $order->currency) }}</span>
+                            <span class="text-red-600">{{ crm_money($order->total, $order->currency) }}</span>
                         </x-slot:trigger>
                         <x-slot:content class="border border-danger text-red-600">
                             Error with total
                         </x-slot:content>
                     </x-mary-popover>
                 @else
-                    {{ money($order->total, $order->currency) }}
+                    {{ crm_money($order->total, $order->currency) }}
                 @endif
             @endscope
             @scope('actions', $order)

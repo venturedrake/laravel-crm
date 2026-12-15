@@ -77,17 +77,17 @@
                        @endif
                    </td>
                   
-                   {{--<td>{{ money($quote->subtotal, $quote->currency) }}</td>
-                   <td>{{ money($quote->discount, $quote->currency) }}</td>
-                   <td>{{ money($quote->tax, $quote->currency) }}</td>
-                   <td>{{ money($quote->adjustments, $quote->currency) }}</td>--}}
+                   {{--<td>{{ crm_money($quote->subtotal, $quote->currency) }}</td>
+                   <td>{{ crm_money($quote->discount, $quote->currency) }}</td>
+                   <td>{{ crm_money($quote->tax, $quote->currency) }}</td>
+                   <td>{{ crm_money($quote->adjustments, $quote->currency) }}</td>--}}
                    <td>
                        @if($quoteError)
                            <span data-toggle="tooltip" data-placement="top" title="Error with total" class="text-danger">
-                            {{ money($quote->total, $quote->currency) }}
+                            {{ crm_money($quote->total, $quote->currency) }}
                            </span>
                        @else
-                           {{ money($quote->total, $quote->currency) }}
+                           {{ crm_money($quote->total, $quote->currency) }}
                        @endif
                    </td>
                    <td>{{ ($quote->issue_at) ? $quote->issue_at->format($dateFormat) : null }}</td>

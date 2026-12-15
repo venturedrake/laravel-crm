@@ -117,10 +117,10 @@
                                     <br /><small>{{ $invoiceLine->product->code }}</small>
                                 @endif
                             </td>
-                            <td>{{ money($invoiceLine->price ?? null, $invoiceLine->currency) }}</td>
+                            <td>{{ crm_money($invoiceLine->price ?? null, $invoiceLine->currency) }}</td>
                             <td>{{ $invoiceLine->quantity }}</td>
-                            <td>{{ money($invoiceLine->tax_amount ?? null, $invoiceLine->currency) }}</td>
-                            <td>{{ money($invoiceLine->amount ?? null, $invoiceLine->currency) }}</td>
+                            <td>{{ crm_money($invoiceLine->tax_amount ?? null, $invoiceLine->currency) }}</td>
+                            <td>{{ crm_money($invoiceLine->amount ?? null, $invoiceLine->currency) }}</td>
                         </tr>
                         @if($invoiceLine->comments)
                             <tr>
@@ -138,21 +138,21 @@
                         <td></td>
                         <td></td>
                         <td><strong>{{ ucfirst(__('laravel-crm::lang.sub_total')) }}</strong></td>
-                        <td>{{ money($invoice->subtotal, $invoice->currency) }}</td>
+                        <td>{{ crm_money($invoice->subtotal, $invoice->currency) }}</td>
                     </tr>
                     <tr>
                         <td></td>
                         <td></td>
                         <td></td>
                         <td><strong>{{ $taxName }}</strong></td>
-                        <td>{{ money($invoice->tax, $invoice->currency) }}</td>
+                        <td>{{ crm_money($invoice->tax, $invoice->currency) }}</td>
                     </tr>
                     <tr>
                         <td></td>
                         <td></td>
                         <td></td>
                         <td><strong>{{ ucfirst(__('laravel-crm::lang.total')) }}</strong></td>
-                        <td>{{ money($invoice->total, $invoice->currency) }}</td>
+                        <td>{{ crm_money($invoice->total, $invoice->currency) }}</td>
                     </tr>
                     </tfoot>
                 </table>

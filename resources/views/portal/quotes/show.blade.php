@@ -33,7 +33,7 @@
 @section('content')
 
     <x-mary-header
-        :title="money($quote->total, $quote->currency).' '.$quote->currency"
+        :title="crm_money($quote->total, $quote->currency).' '.$quote->currency"
         :subtitle="ucfirst(__('laravel-crm::lang.quote')).' · '.$quote->quote_id"
     >
         <x-slot:actions>

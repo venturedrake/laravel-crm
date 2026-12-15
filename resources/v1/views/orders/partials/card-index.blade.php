@@ -80,30 +80,30 @@
                     <td>
                         @if($subTotalError)
                             <span data-toggle="tooltip" data-placement="top" title="Error with sub total" class="text-danger">
-                             {{ money($order->subtotal, $order->currency) }}
+                             {{ crm_money($order->subtotal, $order->currency) }}
                             </span>
                         @else
-                            {{ money($order->subtotal, $order->currency) }}
+                            {{ crm_money($order->subtotal, $order->currency) }}
                         @endif
                     </td>
-                    <td>{{ money($order->discount, $order->currency) }}</td>
+                    <td>{{ crm_money($order->discount, $order->currency) }}</td>
                     <td>
                         @if($taxError)
                             <span data-toggle="tooltip" data-placement="top" title="Error with tax" class="text-danger">
-                             {{ money($order->tax, $order->currency) }}
+                             {{ crm_money($order->tax, $order->currency) }}
                             </span>
                         @else
-                            {{ money($order->tax, $order->currency) }}
+                            {{ crm_money($order->tax, $order->currency) }}
                         @endif
                     </td>
-                    <td>{{ money($order->adjustments, $order->currency) }}</td>
+                    <td>{{ crm_money($order->adjustments, $order->currency) }}</td>
                     <td>
                         @if($totalError)
                             <span data-toggle="tooltip" data-placement="top" title="Error with total" class="text-danger">
-                             {{ money($order->total, $order->currency) }}
+                             {{ crm_money($order->total, $order->currency) }}
                             </span>
                         @else 
-                            {{ money($order->total, $order->currency) }}
+                            {{ crm_money($order->total, $order->currency) }}
                         @endif
                     </td>
                     <td>{{ $order->ownerUser->name ?? ucfirst(__('laravel-crm::lang.unallocated')) }}</td>

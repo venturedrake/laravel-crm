@@ -33,20 +33,42 @@ function matches(float $computed, $stored): bool
  * remainders - two lines of 0.5 at $9.99 store 500 + 500 = 1000 but
  * compute 499.5 + 499.5 = 999, and the document reads as broken.
  */
-function lineTotal($item): float
+function lineTotal($item, ?string $currency = null): float
 {
-    return LineAmount::amountCents($item->price, $item->quantity);
+    return LineAmount::amountCents($item->price, $item->quantity, $currency);
+}
+
+/**
+ * The currencies to price a document's lines in: its own, as the form and
+ * the services price them now, then none (to the cent), as a line saved
+ * before they rounded to a currency like JPY's whole yen was priced.
+ *
+ * @return array<int, string|null>
+ */
+function currencies($model): array
+{
+    $currency = $model->currency ?? null;
+
+    return $currency ? [$currency, null] : [null];
 }
 
 function subTotal($model): bool
 {
-    $total = 0;
+    $items = \VentureDrake\LaravelCrm\Http\Helpers\CheckAmount\getItems($model);
 
-    foreach (\VentureDrake\LaravelCrm\Http\Helpers\CheckAmount\getItems($model) as $item) {
-        $total += lineTotal($item);
+    foreach (currencies($model) as $currency) {
+        $total = 0;
+
+        foreach ($items ?? [] as $item) {
+            $total += lineTotal($item, $currency);
+        }
+
+        if (matches($total, $model->subtotal)) {
+            return true;
+        }
     }
 
-    return matches($total, $model->subtotal);
+    return false;
 }
 
 function tax($model): bool
@@ -62,15 +84,23 @@ function tax($model): bool
 
 function total($model): bool
 {
-    $total = 0;
+    $items = \VentureDrake\LaravelCrm\Http\Helpers\CheckAmount\getItems($model);
 
-    foreach (\VentureDrake\LaravelCrm\Http\Helpers\CheckAmount\getItems($model) as $item) {
-        $total += lineTotal($item);
+    foreach (currencies($model) as $currency) {
+        $total = 0;
+
+        foreach ($items ?? [] as $item) {
+            $total += lineTotal($item, $currency);
+        }
+
+        $total = $total - $model->discount + $model->tax + $model->adjustments;
+
+        if (matches($total, $model->total)) {
+            return true;
+        }
     }
 
-    $total = $total - $model->discount + $model->tax + $model->adjustments;
-
-    return matches($total, $model->total);
+    return false;
 }
 
 function lineAmount($item): bool
@@ -79,8 +109,10 @@ function lineAmount($item): bool
         return false;
     }
 
-    if (matches(lineTotal($item), $item->amount)) {
-        return true;
+    foreach (currencies($item) as $currency) {
+        if (matches(lineTotal($item, $currency), $item->amount)) {
+            return true;
+        }
     }
 
     // The invoice line that took the last of an order line bills exactly

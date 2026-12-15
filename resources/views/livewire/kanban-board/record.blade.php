@@ -117,7 +117,7 @@
         <div class="flex justify-between mt-2">
             <div>
                 @if($record['amount'])
-                    {{ money($record['amount'], $record['currency']) }}
+                    {{ crm_money($record['amount'], $record['currency']) }}
                 @endif
             </div>
             <div>

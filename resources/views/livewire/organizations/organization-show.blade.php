@@ -52,7 +52,7 @@
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.annual_revenue')) }}</strong>
                         <span class="min-w-0 wrap-anywhere">
-                            {{ money($organization->annual_revenue, \VentureDrake\LaravelCrm\Support\Money::crmCurrency()) }}
+                            {{ crm_money($organization->annual_revenue, \VentureDrake\LaravelCrm\Support\Money::crmCurrency()) }}
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">

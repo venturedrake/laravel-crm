@@ -51,7 +51,7 @@
                             'labels' => $deal->labels,
                             'limit' => 3
                         ])</td>
-                    <td>{{ money($deal->amount, $deal->currency) }}</td>
+                    <td>{{ crm_money($deal->amount, $deal->currency) }}</td>
                     <td>{{ $deal->client->name ?? null }}</td>
                     <td>{{ $deal->organization->name ?? null }}</td>
                     <td>{{ $deal->person->name ?? null }}</td>

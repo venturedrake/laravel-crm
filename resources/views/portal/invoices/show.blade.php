@@ -27,7 +27,7 @@
 @section('content')
 
     <x-mary-header
-        :title="money($invoice->total, $invoice->currency).' '.$invoice->currency"
+        :title="crm_money($invoice->total, $invoice->currency).' '.$invoice->currency"
         :subtitle="ucfirst(__('laravel-crm::lang.invoice')).($invoice->reference ? ' · '.$invoice->reference : '')"
     >
         <x-slot:actions>
@@ -43,9 +43,9 @@
 
     @if($showBalance)
         <div class="grid md:grid-cols-3 gap-5 mb-5">
-            <x-mary-stat :title="ucfirst(__('laravel-crm::lang.total'))" :value="money($invoice->total, $invoice->currency)" icon="o-document-text" />
-            <x-mary-stat :title="ucfirst(__('laravel-crm::lang.paid'))" :value="money($paidCents, $invoice->currency)" icon="o-check-circle" />
-            <x-mary-stat :title="ucfirst(__('laravel-crm::lang.balance_due'))" :value="money($balanceDueCents, $invoice->currency)" icon="o-banknotes" />
+            <x-mary-stat :title="ucfirst(__('laravel-crm::lang.total'))" :value="crm_money($invoice->total, $invoice->currency)" icon="o-document-text" />
+            <x-mary-stat :title="ucfirst(__('laravel-crm::lang.paid'))" :value="crm_money($paidCents, $invoice->currency)" icon="o-check-circle" />
+            <x-mary-stat :title="ucfirst(__('laravel-crm::lang.balance_due'))" :value="crm_money($balanceDueCents, $invoice->currency)" icon="o-banknotes" />
         </div>
     @endif
 

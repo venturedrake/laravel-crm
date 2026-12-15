@@ -78,7 +78,7 @@ class Invoice extends Model
 
     public function getTitleAttribute()
     {
-        return money($this->total, $this->currency).' - '.($this->organization->name ?? $this->person->name ?? null);
+        return crm_money($this->total, $this->currency).' - '.($this->organization->name ?? $this->person->name ?? null);
     }
 
     public function setSubtotalAttribute($value)

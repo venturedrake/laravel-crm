@@ -45,7 +45,7 @@
                 <p><span class="fa fa-tag" aria-hidden="true"></span>@include('laravel-crm::partials.labels',[
                             'labels' => $deal->labels
                     ])</p>
-                <p><span class="fa fa-dollar" aria-hidden="true"></span> {{ money($deal->amount, $deal->currency) }}</p>
+                <p><span class="fa fa-dollar" aria-hidden="true"></span> {{ crm_money($deal->amount, $deal->currency) }}</p>
                 <p><span class="fa fa-info" aria-hidden="true"></span> {{ $deal->description }}</p>
                 <p><span class="fa fa-user-circle" aria-hidden="true"></span> @if($deal->ownerUser)<a href="{{ route('laravel-crm.users.show', $deal->ownerUser) }}">{{ $deal->ownerUser->name ?? null }}</a> @else  {{ ucfirst(__('laravel-crm::lang.unallocated')) }} @endif</p>
                 <h6 class="mt-4 text-uppercase">{{ ucfirst(__('laravel-crm::lang.client')) }}</h6>
@@ -79,9 +79,9 @@
                     @foreach($deal->dealProducts()->whereNotNull('product_id')->get() as $dealProduct)
                         <tr class="hover:bg-base-300">
                             <td>{{ $dealProduct->product->name }}</td>
-                            <td>{{ money($dealProduct->price ?? null, $dealProduct->currency) }}</td>
+                            <td>{{ crm_money($dealProduct->price ?? null, $dealProduct->currency) }}</td>
                             <td>{{ $dealProduct->quantity }}</td>
-                            <th>{{ money($dealProduct->amount ?? null, $dealProduct->currency) }}</th>
+                            <th>{{ crm_money($dealProduct->amount ?? null, $dealProduct->currency) }}</th>
                         </tr>
                     @endforeach
                     </tbody>

@@ -42,7 +42,7 @@
                 <p><span class="fa fa-tag" aria-hidden="true"></span>@include('laravel-crm::partials.labels',[
                             'labels' => $lead->labels
                     ])</p>
-                <p><span class="fa fa-dollar" aria-hidden="true"></span> {{ money($lead->amount, $lead->currency) }}</p>
+                <p><span class="fa fa-dollar" aria-hidden="true"></span> {{ crm_money($lead->amount, $lead->currency) }}</p>
                 <p><span class="fa fa-info" aria-hidden="true"></span> {{ $lead->description }}</p>
                 <p><span class="fa fa-user-circle" aria-hidden="true"></span> @if( $lead->ownerUser)<a href="{{ route('laravel-crm.users.show', $lead->ownerUser) }}">{{ $lead->ownerUser->name ?? null }}</a> @else  {{ ucfirst(__('laravel-crm::lang.unallocated')) }} @endif </p>
                 <h6 class="mt-4 text-uppercase"> {{ ucfirst(__('laravel-crm::lang.client')) }}</h6>

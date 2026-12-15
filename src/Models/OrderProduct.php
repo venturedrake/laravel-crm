@@ -124,10 +124,11 @@ class OrderProduct extends Model
      *
      * @return array{amount: int, tax: int}
      */
-    public function invoiceLineCents($quantity, int $priceCents, $taxRate, ?int $exceptInvoiceId = null): array
+    public function invoiceLineCents($quantity, int $priceCents, $taxRate, ?int $exceptInvoiceId = null, ?string $currency = null): array
     {
-        $amount = LineAmount::amountCents($priceCents, $quantity);
-        $line = ['amount' => $amount, 'tax' => LineAmount::taxCents($amount, $taxRate ?? 0)];
+        $currency ??= $this->currency;
+        $amount = LineAmount::amountCents($priceCents, $quantity, $currency);
+        $line = ['amount' => $amount, 'tax' => LineAmount::taxCents($amount, $taxRate ?? 0, $currency)];
 
         if (! $this->atOrderPricing($priceCents, $taxRate) || ! $this->pricedAtPriceTimesQuantity()) {
             return $line;
@@ -146,9 +147,11 @@ class OrderProduct extends Model
         }
 
         // Each invoice, and the order line, is out by at most a cent of
-        // rounding. More than that is not rounding - an invoice line stored
-        // with some other amount - so the line is priced on its own.
-        $slack = $invoiced->count() + 1;
+        // rounding (a whole yen in JPY). More than that is not rounding - an
+        // invoice line stored with some other amount - so the line is priced
+        // on its own.
+        $step = $currency === null || $currency === '' ? 1 : Money::storedStep($currency);
+        $slack = ($invoiced->count() + 1) * $step;
 
         if (abs($remainder['amount'] - $line['amount']) > $slack || abs($remainder['tax'] - $line['tax']) > $slack) {
             return $line;
@@ -181,9 +184,17 @@ class OrderProduct extends Model
      */
     protected function pricedAtPriceTimesQuantity(): bool
     {
-        $amount = LineAmount::amountCents((int) $this->getRawOriginal('price'), Quantity::toFloat($this->quantity));
+        // Rounded to the line's currency as it is priced now, or to the cent
+        // as a line saved before that was.
+        foreach (array_unique([$this->currency, null]) as $currency) {
+            $amount = LineAmount::amountCents((int) $this->getRawOriginal('price'), Quantity::toFloat($this->quantity), $currency);
 
-        return $amount === (int) $this->getRawOriginal('amount')
-            && LineAmount::taxCents($amount, $this->tax_rate ?? 0) === (int) $this->getRawOriginal('tax_amount');
+            if ($amount === (int) $this->getRawOriginal('amount')
+                && LineAmount::taxCents($amount, $this->tax_rate ?? 0, $currency) === (int) $this->getRawOriginal('tax_amount')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

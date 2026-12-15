@@ -129,16 +129,16 @@
                                     <br /><small>{{ $quoteProduct->product->code }}</small>
                                 @endif
                             </td>
-                            <td>{{ money($quoteProduct->price ?? null, $quoteProduct->currency) }}</td>
+                            <td>{{ crm_money($quoteProduct->price ?? null, $quoteProduct->currency) }}</td>
                             <td>{{ $quoteProduct->quantity }}</td>
-                            <td>{{ money($quoteProduct->tax_amount ?? null, $quoteProduct->currency) }}</td>
+                            <td>{{ crm_money($quoteProduct->tax_amount ?? null, $quoteProduct->currency) }}</td>
                             <td>
                                 @if(! \VentureDrake\LaravelCrm\Http\Helpers\CheckAmount\lineAmount($quoteProduct))
                                     <span data-toggle="tooltip" data-placement="top" title="Error with amount" class="text-danger">
-                                    {{ money($quoteProduct->amount ?? null, $quoteProduct->currency) }}
+                                    {{ crm_money($quoteProduct->amount ?? null, $quoteProduct->currency) }}
                                     </span>
                                 @else
-                                    {{ money($quoteProduct->amount ?? null, $quoteProduct->currency) }}
+                                    {{ crm_money($quoteProduct->amount ?? null, $quoteProduct->currency) }}
                                 @endif
                             </td>
                         </tr>
@@ -161,10 +161,10 @@
                             <td>
                                 @if(! \VentureDrake\LaravelCrm\Http\Helpers\CheckAmount\subTotal($quote))
                                     <span data-toggle="tooltip" data-placement="top" title="Error with sub total" class="text-danger">
-                                     {{ money($quote->subtotal, $quote->currency) }}
+                                     {{ crm_money($quote->subtotal, $quote->currency) }}
                                     </span>
                                 @else
-                                    {{ money($quote->subtotal, $quote->currency) }}
+                                    {{ crm_money($quote->subtotal, $quote->currency) }}
                                 @endif
                             </td>
                         </tr>
@@ -173,7 +173,7 @@
                             <td></td>
                             <td></td>
                             <td><strong>{{ ucfirst(__('laravel-crm::lang.discount')) }}</strong></td>
-                            <td>{{ money($quote->discount, $quote->currency) }}</td>
+                            <td>{{ crm_money($quote->discount, $quote->currency) }}</td>
                         </tr>
                         <tr>
                             <td></td>
@@ -183,10 +183,10 @@
                             <td>
                                 @if(! \VentureDrake\LaravelCrm\Http\Helpers\CheckAmount\tax($quote))
                                     <span data-toggle="tooltip" data-placement="top" title="Error with tax" class="text-danger">
-                                     {{ money($quote->tax, $quote->currency) }}
+                                     {{ crm_money($quote->tax, $quote->currency) }}
                                     </span>
                                 @else
-                                    {{ money($quote->tax, $quote->currency) }}
+                                    {{ crm_money($quote->tax, $quote->currency) }}
                                 @endif
                             </td>
                         </tr>
@@ -195,7 +195,7 @@
                             <td></td>
                             <td></td>
                             <td><strong>{{ ucfirst(__('laravel-crm::lang.adjustment')) }}</strong></td>
-                            <td>{{ money($quote->adjustments, $quote->currency) }}</td>
+                            <td>{{ crm_money($quote->adjustments, $quote->currency) }}</td>
                         </tr>
                         <tr>
                             <td></td>
@@ -205,10 +205,10 @@
                             <td>
                                 @if(! \VentureDrake\LaravelCrm\Http\Helpers\CheckAmount\total($quote))
                                     <span data-toggle="tooltip" data-placement="top" title="Error with total" class="text-danger">
-                                    {{ money($quote->total, $quote->currency) }}
+                                    {{ crm_money($quote->total, $quote->currency) }}
                                     </span>
                                 @else
-                                    {{ money($quote->total, $quote->currency) }}
+                                    {{ crm_money($quote->total, $quote->currency) }}
                                 @endif
                             </td>
                         </tr>

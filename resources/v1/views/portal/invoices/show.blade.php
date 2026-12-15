@@ -6,7 +6,7 @@
         <nav class="navbar navbar-expand-md navbar-light bg-white shadow-sm fixed-top">
             <div class="container-fluid">
                 <h1 class="navbar-brand mb-0" href="#">
-                    {{ money($invoice->total, $invoice->currency) }} <small>{{ $invoice->currency }}</small>
+                    {{ crm_money($invoice->total, $invoice->currency) }} <small>{{ $invoice->currency }}</small>
                     @if($invoice->fully_paid_at)
                         <small><span class="badge badge-success">{{ ucfirst(__('laravel-crm::lang.paid')) }}</span></small>
                     @elseif(! $invoice->fully_paid_at && $invoice->due_date->diffinDays() > 0  && $invoice->due_date >= \Carbon\Carbon::now()->timezone($timezone))
@@ -171,10 +171,10 @@
                                 @foreach($invoice->invoiceLines()->whereNotNull('product_id')->orderBy('order', 'asc')->orderBy('created_at', 'asc')->get() as $invoiceLine)
                                     <tr>
                                         <td>{{ $invoiceLine->product->name ?? null }}</td>
-                                        <td>{{ money($invoiceLine->price ?? null, $invoiceLine->currency) }}</td>
+                                        <td>{{ crm_money($invoiceLine->price ?? null, $invoiceLine->currency) }}</td>
                                         <td>{{ $invoiceLine->quantity }}</td>
-                                        <td>{{ money($invoiceLine->tax_amount ?? null, $invoiceLine->currency) }}</td>
-                                        <td>{{ money($invoiceLine->amount ?? null, $invoiceLine->currency) }}</td>
+                                        <td>{{ crm_money($invoiceLine->tax_amount ?? null, $invoiceLine->currency) }}</td>
+                                        <td>{{ crm_money($invoiceLine->amount ?? null, $invoiceLine->currency) }}</td>
                                         <td>{{ $invoiceLine->comments }}</td>
                                     </tr>
                                 @endforeach
@@ -185,7 +185,7 @@
                                     <td></td>
                                     <td></td>
                                     <td><strong>{{ ucfirst(__('laravel-crm::lang.sub_total')) }}</strong></td>
-                                    <td>{{ money($invoice->subtotal, $invoice->currency) }}</td>
+                                    <td>{{ crm_money($invoice->subtotal, $invoice->currency) }}</td>
                                     <td></td>
                                 </tr>
                                 @if($invoice->discount > 0)
@@ -194,7 +194,7 @@
                                     <td></td>
                                     <td></td>
                                     <td><strong>{{ ucfirst(__('laravel-crm::lang.discount')) }}</strong></td>
-                                    <td>{{ money($invoice->discount, $invoice->currency) }}</td>
+                                    <td>{{ crm_money($invoice->discount, $invoice->currency) }}</td>
                                     <td></td>
                                 </tr>
                                 @endif
@@ -203,7 +203,7 @@
                                     <td></td>
                                     <td></td>
                                     <td><strong>{{ $taxName }}</strong></td>
-                                    <td>{{ money($invoice->tax, $invoice->currency) }}</td>
+                                    <td>{{ crm_money($invoice->tax, $invoice->currency) }}</td>
                                     <td></td>
                                 </tr>
                                 {{--<tr>
@@ -211,7 +211,7 @@
                                     <td></td>
                                     <td></td>
                                     <td><strong>{{ ucfirst(__('laravel-crm::lang.adjustment')) }}</strong></td>
-                                    <td>{{ money($invoice->adjustments, $invoice->currency) }}</td>
+                                    <td>{{ crm_money($invoice->adjustments, $invoice->currency) }}</td>
                                      <td></td>
                                 </tr>--}}
                                 <tr>
@@ -219,7 +219,7 @@
                                     <td></td>
                                     <td></td>
                                     <td><strong>{{ ucfirst(__('laravel-crm::lang.total')) }}</strong></td>
-                                    <td>{{ money($invoice->total, $invoice->currency) }}</td>
+                                    <td>{{ crm_money($invoice->total, $invoice->currency) }}</td>
                                     <td></td>
                                 </tr>
                                 </tfoot>

@@ -89,7 +89,7 @@ class PurchaseOrderIndex extends Component
             ['key' => 'issue_date', 'label' => ucwords(__('laravel-crm::lang.issue_date')), 'format' => fn ($row, $field) => ($field) ? $field->format(app('laravel-crm.settings')->get('date_format', 'Y-m-d')) : null],
             ['key' => 'delivery_date', 'label' => ucwords(__('laravel-crm::lang.delivery_date')), 'format' => fn ($row, $field) => ($field) ? $field->format(app('laravel-crm.settings')->get('date_format', 'Y-m-d')) : null],
             ['key' => 'delivery_type', 'label' => ucfirst(__('laravel-crm::lang.delivery_type')), 'format' => fn ($row, $field) => ($field) ? ucfirst($field) : null],
-            ['key' => 'total', 'label' => ucfirst(__('laravel-crm::lang.amount')), 'format' => fn ($row, $field) => money($field, $row->currency)],
+            ['key' => 'total', 'label' => ucfirst(__('laravel-crm::lang.amount')), 'format' => fn ($row, $field) => crm_money($field, $row->currency)],
             ['key' => 'sent', 'label' => ucfirst(__('laravel-crm::lang.sent'))],
         ]
         );

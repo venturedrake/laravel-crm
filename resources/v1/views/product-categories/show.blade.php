@@ -54,7 +54,7 @@
                                         @foreach($productCategory->products as $product)
                                             <tr>
                                                 <td>{{ $product->name }}</td>
-                                                <td>{{ (isset($product->getDefaultPrice()->unit_price)) ? money($product->getDefaultPrice()->unit_price ?? null, $product->getDefaultPrice()->currency) : null }}</td>
+                                                <td>{{ (isset($product->getDefaultPrice()->unit_price)) ? crm_money($product->getDefaultPrice()->unit_price ?? null, $product->getDefaultPrice()->currency) : null }}</td>
                                                 <td>{{ $product->tax_rate }}</td>
                                                 <td>{{ ($product->active == 1) ? 'YES' : 'NO' }}</td>
                                             </tr>

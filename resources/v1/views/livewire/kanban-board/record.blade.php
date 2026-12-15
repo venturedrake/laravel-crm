@@ -10,7 +10,7 @@
         </div>
         <div class="mt-2">
             @if($record['amount'])
-            {{ money($record['amount'], $record['currency']) }}
+            {{ crm_money($record['amount'], $record['currency']) }}
             @endif
             <div class="mb-0 d-inline-block float-right"><i class="fa fa-user-circle" aria-hidden="true"></i></div>
         </div>

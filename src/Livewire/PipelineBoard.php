@@ -313,7 +313,7 @@ abstract class PipelineBoard extends KanbanBoard
                 'count' => $summary['count'],
                 'totals' => collect($summary['totals'])
                     ->filter()
-                    ->map(fn (int $total, string $currency) => (string) money($total, $currency ?: null))
+                    ->map(fn (int $total, string $currency) => (string) crm_money($total, $currency ?: null))
                     ->values()
                     ->all(),
                 'hasMore' => $summary['count'] > $this->stageLimit($stageId),

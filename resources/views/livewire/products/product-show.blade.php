@@ -103,9 +103,9 @@
                         <tbody>
                         @foreach($product->productPrices as $productPrice)
                             <tr>
-                                <td class="px-0">{{ money($productPrice->unit_price ?? null, $productPrice->currency) }}</td>
-                                {{-- <td>{{ money($productPrice->cost_per_unit ?? null, $productPrice->cost_per_unit) }}</td>
-                                 <td>{{ money($productPrice->direct_cost ?? null, $productPrice->direct_cost) }}</td>--}}
+                                <td class="px-0">{{ crm_money($productPrice->unit_price ?? null, $productPrice->currency) }}</td>
+                                {{-- <td>{{ crm_money($productPrice->cost_per_unit ?? null, $productPrice->cost_per_unit) }}</td>
+                                 <td>{{ crm_money($productPrice->direct_cost ?? null, $productPrice->direct_cost) }}</td>--}}
                                 <td class="px-0">{{ $productPrice->currency }}</td>
                             </tr>
                         @endforeach
@@ -138,9 +138,9 @@
                                     <td>{{ $variation->barcode }}</td>
                                     <td>
                                         @if($variationPrice)
-                                            {{ money($variationPrice->unit_price, $variationPrice->currency) }}
+                                            {{ crm_money($variationPrice->unit_price, $variationPrice->currency) }}
                                         @elseif($defaultPrice)
-                                            <span class="text-base-content/50" title="{{ ucfirst(__('laravel-crm::lang.variation_price_fallback')) }}">{{ money($defaultPrice->unit_price, $defaultPrice->currency) }}</span>
+                                            <span class="text-base-content/50" title="{{ ucfirst(__('laravel-crm::lang.variation_price_fallback')) }}">{{ crm_money($defaultPrice->unit_price, $defaultPrice->currency) }}</span>
                                         @else
                                             <span class="text-base-content/50">&mdash;</span>
                                         @endif

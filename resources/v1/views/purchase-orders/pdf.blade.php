@@ -100,10 +100,10 @@
         @foreach($purchaseOrder->purchaseOrderLines()->whereNotNull('product_id')->get() as $purchaseOrderLine)
             <tr>
                 <td>{{ $purchaseOrderLine->product->name ?? null}}</td>
-                <td>{{ money($purchaseOrderLine->price ?? null, $purchaseOrderLine->currency) }}</td>
+                <td>{{ crm_money($purchaseOrderLine->price ?? null, $purchaseOrderLine->currency) }}</td>
                 <td>{{ $purchaseOrderLine->quantity }}</td>
-                <td>{{ money($purchaseOrderLine->tax_amount ?? null, $purchaseOrderLine->currency) }}</td>
-                <td>{{ money($purchaseOrderLine->amount ?? null, $purchaseOrderLine->currency) }}</td>
+                <td>{{ crm_money($purchaseOrderLine->tax_amount ?? null, $purchaseOrderLine->currency) }}</td>
+                <td>{{ crm_money($purchaseOrderLine->amount ?? null, $purchaseOrderLine->currency) }}</td>
                 <td>{{ $purchaseOrderLine->comments }}</td>
             </tr>
         @endforeach
@@ -114,7 +114,7 @@
             <td></td>
             <td></td>
             <td><strong>{{ ucfirst(__('laravel-crm::lang.sub_total')) }}</strong></td>
-            <td>{{ money($purchaseOrder->subtotal, $purchaseOrder->currency) }}</td>
+            <td>{{ crm_money($purchaseOrder->subtotal, $purchaseOrder->currency) }}</td>
             <td></td>
         </tr>
         @if($purchaseOrder->discount > 0)
@@ -123,7 +123,7 @@
                 <td></td>
                 <td></td>
                 <td><strong>{{ ucfirst(__('laravel-crm::lang.discount')) }}</strong></td>
-                <td>{{ money($purchaseOrder->discount, $purchaseOrder->currency) }}</td>
+                <td>{{ crm_money($purchaseOrder->discount, $purchaseOrder->currency) }}</td>
                 <td></td>
             </tr>
         @endif
@@ -132,7 +132,7 @@
             <td></td>
             <td></td>
             <td><strong>{{ $taxName }}</strong></td>
-            <td>{{ money($purchaseOrder->tax, $purchaseOrder->currency) }}</td>
+            <td>{{ crm_money($purchaseOrder->tax, $purchaseOrder->currency) }}</td>
             <td></td>
         </tr>
         {{--<tr>
@@ -140,7 +140,7 @@
             <td></td>
             <td></td>
             <td><strong>{{ ucfirst(__('laravel-crm::lang.adjustment')) }}</strong></td>
-            <td>{{ money($purchaseOrder->adjustments, $purchaseOrder->currency) }}</td>
+            <td>{{ crm_money($purchaseOrder->adjustments, $purchaseOrder->currency) }}</td>
             <td></td>
         </tr>--}}
         <tr>
@@ -148,7 +148,7 @@
             <td></td>
             <td></td>
             <td><strong>{{ ucfirst(__('laravel-crm::lang.total')) }}</strong></td>
-            <td>{{ money($purchaseOrder->total, $purchaseOrder->currency) }}</td>
+            <td>{{ crm_money($purchaseOrder->total, $purchaseOrder->currency) }}</td>
             <td></td>
         </tr>
         </tfoot>

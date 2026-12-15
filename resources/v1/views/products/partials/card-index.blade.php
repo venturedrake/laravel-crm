@@ -39,7 +39,7 @@
                     <td>{{ $product->code }}</td>
                     <td>{{ $product->productCategory->name ?? null }}</td>
                     <td>{{ $product->unit }}</td>
-                    <td>{{ (isset($product->getDefaultPrice()->unit_price)) ? money($product->getDefaultPrice()->unit_price ?? null, $product->getDefaultPrice()->currency) : null }}</td>
+                    <td>{{ (isset($product->getDefaultPrice()->unit_price)) ? crm_money($product->getDefaultPrice()->unit_price ?? null, $product->getDefaultPrice()->currency) : null }}</td>
                     <td>{{ $product->taxRate->name ?? null }}</td>
                     <td>{{ $product->tax_rate ?? $product->taxRate->rate ?? 0 }}%</td>
                     <td>{{ ($product->active == 1) ? 'YES' : 'NO' }}</td>

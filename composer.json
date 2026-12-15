@@ -75,7 +75,8 @@
             "src/Http/Helpers/CheckAmount.php",
             "src/Http/Helpers/Validate.php",
             "src/Http/Helpers/PublicProperties.php",
-            "src/Http/Helpers/ConvertCase.php"
+            "src/Http/Helpers/ConvertCase.php",
+            "src/Http/Helpers/Money.php"
         ]
     },
     "autoload-dev": {

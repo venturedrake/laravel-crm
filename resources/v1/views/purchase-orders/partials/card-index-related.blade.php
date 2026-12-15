@@ -20,7 +20,7 @@
                    <td>{{ $purchaseOrder->xeroPurchaseOrder->reference ?? $purchaseOrder->reference }}</td>
                    <td>{{ $purchaseOrder->issue_date->format($dateFormat) }}</td>
                    <td>{{ ($purchaseOrder->delivery_date) ? $purchaseOrder->delivery_date->format($dateFormat) : null }}</td>
-                   <td>{{ money($purchaseOrder->total, $purchaseOrder->currency) }}</td>
+                   <td>{{ crm_money($purchaseOrder->total, $purchaseOrder->currency) }}</td>
                    <td>
                        @if($purchaseOrder->sent == 1)
                            <span class="text-success">Sent</span>

@@ -15,7 +15,7 @@
 @section('content')
 
     <x-mary-header
-        :title="money($purchaseOrder->total, $purchaseOrder->currency).' '.$purchaseOrder->currency"
+        :title="crm_money($purchaseOrder->total, $purchaseOrder->currency).' '.$purchaseOrder->currency"
         :subtitle="ucfirst(__('laravel-crm::lang.purchase_order')).(($purchaseOrder->xeroPurchaseOrder->reference ?? $purchaseOrder->reference) ? ' · '.($purchaseOrder->xeroPurchaseOrder->reference ?? $purchaseOrder->reference) : '')"
     >
         <x-slot:actions>

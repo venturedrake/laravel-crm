@@ -196,16 +196,16 @@
                                         </div>
                                     @endif
                                 </td>
-                                <td>{{ money($purchaseOrderLine->price ?? null, $purchaseOrderLine->currency) }}</td>
+                                <td>{{ crm_money($purchaseOrderLine->price ?? null, $purchaseOrderLine->currency) }}</td>
                                 <td>{{ $purchaseOrderLine->quantity }}</td>
-                                <td>{{ money($purchaseOrderLine->tax_amount ?? null, $purchaseOrderLine->currency) }}</td>
+                                <td>{{ crm_money($purchaseOrderLine->tax_amount ?? null, $purchaseOrderLine->currency) }}</td>
                                 <td>
                                     @if(! \VentureDrake\LaravelCrm\Http\Helpers\CheckAmount\lineAmount($purchaseOrderLine))
                                         <span data-toggle="tooltip" data-placement="top" title="Error with amount" class="text-danger">
-                                        {{ money($purchaseOrderLine->amount ?? null, $purchaseOrderLine->currency) }}
+                                        {{ crm_money($purchaseOrderLine->amount ?? null, $purchaseOrderLine->currency) }}
                                         </span>
                                     @else
-                                        {{ money($purchaseOrderLine->amount ?? null, $purchaseOrderLine->currency) }}
+                                        {{ crm_money($purchaseOrderLine->amount ?? null, $purchaseOrderLine->currency) }}
                                     @endif
                                 </td>
                             </tr>
@@ -218,7 +218,7 @@
                             <td></td>
                             <td><strong>{{ ucfirst(__('laravel-crm::lang.sub_total')) }}</strong></td>
                             <td>
-                                {{ money($purchaseOrder->subtotal, $purchaseOrder->currency) }}
+                                {{ crm_money($purchaseOrder->subtotal, $purchaseOrder->currency) }}
                             </td>
                         </tr>
                         <tr>
@@ -227,7 +227,7 @@
                             <td></td>
                             <td><strong>{{ ucfirst(__('laravel-crm::lang.tax')) }}</strong></td>
                             <td>
-                                {{ money($purchaseOrder->tax, $purchaseOrder->currency) }}
+                                {{ crm_money($purchaseOrder->tax, $purchaseOrder->currency) }}
                             </td>
                         </tr>
                         <tr>
@@ -236,7 +236,7 @@
                             <td></td>
                             <td><strong>{{ ucfirst(__('laravel-crm::lang.total')) }}</strong></td>
                             <td>
-                                {{ money($purchaseOrder->total, $purchaseOrder->currency) }}
+                                {{ crm_money($purchaseOrder->total, $purchaseOrder->currency) }}
                             </td>
                         </tr>
                         </tfoot>

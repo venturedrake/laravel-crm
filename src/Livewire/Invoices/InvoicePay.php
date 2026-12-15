@@ -42,7 +42,7 @@ class InvoicePay extends Component
     protected function rules()
     {
         return [
-            'amount' => 'required|numeric|gt:0|lte:'.($this->outstandingCents() / 100),
+            'amount' => 'required|numeric|gt:0|lte:'.($this->payableCents() / 100),
         ];
     }
 
@@ -54,7 +54,7 @@ class InvoicePay extends Component
     {
         return [
             'amount.lte' => ucfirst(__('laravel-crm::lang.payment_more_than_amount_due', [
-                'due' => money($this->outstandingCents(), $this->invoice->currency),
+                'due' => crm_money($this->outstandingCents(), $this->invoice->currency),
             ])),
         ];
     }
@@ -104,13 +104,34 @@ class InvoicePay extends Component
         try {
             [$invoice, $amount, $paid, $due] = DB::transaction(function () {
                 $invoice = app(InvoiceService::class)->lockForEdit($this->invoice);
-                $amount = Money::toInteger($this->amount);
                 $outstanding = (int) $invoice->getRawOriginal('total') - (int) $invoice->getRawOriginal('amount_paid');
+
+                // Rounded to what the currency can hold - a whole yen in JPY.
+                // An older yen invoice can still owe a fraction of a yen
+                // (¥307.40, shown as ¥307), so a payment that rounds to within
+                // a yen of the balance settles it - rounding up would read as
+                // an overpayment, and rounding down would leave the fraction
+                // owing, shown as ¥0 due, with no way to pay it.
+                $amount = Money::toInteger($this->amount, $invoice->currency);
+
+                $step = $invoice->currency ? Money::storedStep($invoice->currency) : 1;
+
+                if (abs($amount - $outstanding) < $step) {
+                    $amount = $outstanding;
+                }
+
+                if ($amount <= 0) {
+                    throw ValidationException::withMessages([
+                        'amount' => ucfirst(__('laravel-crm::lang.payment_rounds_to_zero', [
+                            'amount' => crm_money(0, $invoice->currency),
+                        ])),
+                    ]);
+                }
 
                 if ($amount > $outstanding) {
                     throw ValidationException::withMessages([
                         'amount' => ucfirst(__('laravel-crm::lang.payment_exceeds_amount_due', [
-                            'due' => money(max(0, $outstanding), $invoice->currency),
+                            'due' => crm_money(max(0, $outstanding), $invoice->currency),
                         ])),
                     ]);
                 }
@@ -144,8 +165,8 @@ class InvoicePay extends Component
         // rather than that it is paid.
         if ($due > 0) {
             $this->success(ucfirst(trans('laravel-crm::lang.invoice_payment_recorded', [
-                'amount' => money($amount, $invoice->currency),
-                'due' => money($due, $invoice->currency),
+                'amount' => crm_money($amount, $invoice->currency),
+                'due' => crm_money($due, $invoice->currency),
             ])));
         } else {
             $this->success(ucfirst(trans('laravel-crm::lang.invoice_paid')));
@@ -173,6 +194,22 @@ class InvoicePay extends Component
         $invoice = $this->invoice->fresh() ?? $this->invoice;
 
         return max(0, (int) $invoice->getRawOriginal('total') - (int) $invoice->getRawOriginal('amount_paid'));
+    }
+
+    /**
+     * The most the amount field takes: the balance, or the balance as it is
+     * shown when that rounds up - an older yen invoice owing ¥100.50 shows
+     * ¥101 due, and typing that settles it (pay() records the ¥100.50).
+     */
+    protected function payableCents(): int
+    {
+        $outstanding = $this->outstandingCents();
+
+        if (! $this->invoice->currency) {
+            return $outstanding;
+        }
+
+        return max($outstanding, Money::roundStored($outstanding, $this->invoice->currency));
     }
 
     /**

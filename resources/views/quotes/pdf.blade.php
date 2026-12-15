@@ -104,9 +104,9 @@
         @foreach($quote->quoteProducts->whereNotNull('product_id')->sortBy([['order', 'asc'], ['created_at', 'asc']]) as $quoteProduct)
             <tr>
                 <td>{{ $quoteProduct->displayName() }}</td>
-                <td>{{ money($quoteProduct->price ?? null, $quoteProduct->currency) }}</td>
+                <td>{{ crm_money($quoteProduct->price ?? null, $quoteProduct->currency) }}</td>
                 <td>{{ $quoteProduct->quantity }}</td>
-                <td>{{ money($quoteProduct->amount ?? null, $quoteProduct->currency) }}</td>
+                <td>{{ crm_money($quoteProduct->amount ?? null, $quoteProduct->currency) }}</td>
                 <td>{{ $quoteProduct->comments }}</td>
             </tr>
         @endforeach
@@ -116,7 +116,7 @@
             <td></td>
             <td></td>
             <td class="strong">{{ ucfirst(__('laravel-crm::lang.sub_total')) }}</td>
-            <td>{{ money($quote->subtotal, $quote->currency) }}</td>
+            <td>{{ crm_money($quote->subtotal, $quote->currency) }}</td>
             <td></td>
         </tr>
         @if($quote->discount > 0)
@@ -124,7 +124,7 @@
                 <td></td>
                 <td></td>
                 <td class="strong">{{ ucfirst(__('laravel-crm::lang.discount')) }}</td>
-                <td>{{ money($quote->discount, $quote->currency) }}</td>
+                <td>{{ crm_money($quote->discount, $quote->currency) }}</td>
                 <td></td>
             </tr>
         @endif
@@ -132,21 +132,21 @@
             <td></td>
             <td></td>
             <td class="strong">{{ ucfirst(__('laravel-crm::lang.tax')) }}</td>
-            <td>{{ money($quote->tax, $quote->currency) }}</td>
+            <td>{{ crm_money($quote->tax, $quote->currency) }}</td>
             <td></td>
         </tr>
         {{--<tr>
             <td></td>
             <td></td>
             <td class="strong">{{ ucfirst(__('laravel-crm::lang.adjustment')) }}</td>
-            <td>{{ money($quote->adjustments, $quote->currency) }}</td>
+            <td>{{ crm_money($quote->adjustments, $quote->currency) }}</td>
             <td></td>
         </tr>--}}
         <tr>
             <td></td>
             <td></td>
             <td class="strong">{{ ucfirst(__('laravel-crm::lang.total')) }}</td>
-            <td>{{ money($quote->total, $quote->currency) }}</td>
+            <td>{{ crm_money($quote->total, $quote->currency) }}</td>
             <td></td>
         </tr>
         </tfoot>

@@ -50,7 +50,7 @@
                             'labels' => $lead->labels,
                             'limit' => 3
                         ])</td>
-                    <td>{{ money($lead->amount, $lead->currency) }}</td>
+                    <td>{{ crm_money($lead->amount, $lead->currency) }}</td>
                     <td>{{ $lead->client->name ?? null}}</td>
                     <td>{{ $lead->organization->name ?? null}}</td>
                     <td>{{ $lead->person->name ??  null }}</td>

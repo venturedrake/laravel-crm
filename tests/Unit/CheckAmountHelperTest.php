@@ -117,3 +117,34 @@ test('line amount rejects the old round-down of a half-cent line', function () {
 
     expect(lineAmount($item))->toBeFalse();
 });
+
+test('line amount accepts a yen line rounded to a whole yen', function () {
+    // ¥205 x 1.5 is ¥307.5, billed as ¥308.
+    $item = new stdClass;
+    $item->price = 20500;
+    $item->quantity = 1.5;
+    $item->amount = 30800;
+    $item->currency = 'JPY';
+
+    expect(lineAmount($item))->toBeTrue();
+});
+
+test('line amount still accepts a yen line saved to the cent before rounding to the yen', function () {
+    $item = new stdClass;
+    $item->price = 20500;
+    $item->quantity = 1.5;
+    $item->amount = 30750;
+    $item->currency = 'JPY';
+
+    expect(lineAmount($item))->toBeTrue();
+});
+
+test('line amount does not round a dollar line to a whole dollar', function () {
+    $item = new stdClass;
+    $item->price = 20500;
+    $item->quantity = 1.5;
+    $item->amount = 30800;
+    $item->currency = 'USD';
+
+    expect(lineAmount($item))->toBeFalse();
+});

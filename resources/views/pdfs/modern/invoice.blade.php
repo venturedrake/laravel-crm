@@ -117,10 +117,10 @@
                             <br /><span style="color:#6b7280">{{ $invoiceLine->comments }}</span>
                         @endif
                     </td>
-                    <td class="modern-num">{{ money($invoiceLine->price ?? null, $invoiceLine->currency) }}</td>
+                    <td class="modern-num">{{ crm_money($invoiceLine->price ?? null, $invoiceLine->currency) }}</td>
                     <td class="modern-num">{{ $invoiceLine->quantity }}</td>
-                    <td class="modern-num">{{ money($invoiceLine->tax_amount ?? null, $invoiceLine->currency) }}</td>
-                    <td class="modern-num">{{ money($invoiceLine->amount ?? null, $invoiceLine->currency) }}</td>
+                    <td class="modern-num">{{ crm_money($invoiceLine->tax_amount ?? null, $invoiceLine->currency) }}</td>
+                    <td class="modern-num">{{ crm_money($invoiceLine->amount ?? null, $invoiceLine->currency) }}</td>
                 </tr>
             @endforeach
         </tbody>
@@ -135,21 +135,21 @@
                     <table>
                         <tr>
                             <td class="modern-totals-label">{{ ucfirst(__('laravel-crm::lang.sub_total')) }}</td>
-                            <td class="modern-totals-value">{{ money($invoice->subtotal, $invoice->currency) }}</td>
+                            <td class="modern-totals-value">{{ crm_money($invoice->subtotal, $invoice->currency) }}</td>
                         </tr>
                         @if($invoice->discount > 0)
                             <tr>
                                 <td class="modern-totals-label">{{ ucfirst(__('laravel-crm::lang.discount')) }}</td>
-                                <td class="modern-totals-value">{{ money($invoice->discount, $invoice->currency) }}</td>
+                                <td class="modern-totals-value">{{ crm_money($invoice->discount, $invoice->currency) }}</td>
                             </tr>
                         @endif
                         <tr>
                             <td class="modern-totals-label">{{ $taxName }}</td>
-                            <td class="modern-totals-value">{{ money($invoice->tax, $invoice->currency) }}</td>
+                            <td class="modern-totals-value">{{ crm_money($invoice->tax, $invoice->currency) }}</td>
                         </tr>
                         <tr class="modern-totals-final">
                             <td class="modern-totals-label">{{ ucfirst(__('laravel-crm::lang.total')) }}</td>
-                            <td class="modern-totals-value">{{ money($invoice->total, $invoice->currency) }}</td>
+                            <td class="modern-totals-value">{{ crm_money($invoice->total, $invoice->currency) }}</td>
                         </tr>
                     </table>
                 </td>

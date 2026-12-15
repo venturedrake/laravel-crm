@@ -98,10 +98,10 @@
                             <br /><span style="color:#555555">{{ $invoiceLine->comments }}</span>
                         @endif
                     </td>
-                    <td class="compact-num">{{ money($invoiceLine->price ?? null, $invoiceLine->currency) }}</td>
+                    <td class="compact-num">{{ crm_money($invoiceLine->price ?? null, $invoiceLine->currency) }}</td>
                     <td class="compact-num">{{ $invoiceLine->quantity }}</td>
-                    <td class="compact-num">{{ money($invoiceLine->tax_amount ?? null, $invoiceLine->currency) }}</td>
-                    <td class="compact-num">{{ money($invoiceLine->amount ?? null, $invoiceLine->currency) }}</td>
+                    <td class="compact-num">{{ crm_money($invoiceLine->tax_amount ?? null, $invoiceLine->currency) }}</td>
+                    <td class="compact-num">{{ crm_money($invoiceLine->amount ?? null, $invoiceLine->currency) }}</td>
                 </tr>
             @endforeach
         </tbody>
@@ -115,21 +115,21 @@
                     <table>
                         <tr>
                             <td class="compact-totals-label">{{ ucfirst(__('laravel-crm::lang.sub_total')) }}</td>
-                            <td class="compact-totals-value">{{ money($invoice->subtotal, $invoice->currency) }}</td>
+                            <td class="compact-totals-value">{{ crm_money($invoice->subtotal, $invoice->currency) }}</td>
                         </tr>
                         @if($invoice->discount > 0)
                             <tr>
                                 <td class="compact-totals-label">{{ ucfirst(__('laravel-crm::lang.discount')) }}</td>
-                                <td class="compact-totals-value">{{ money($invoice->discount, $invoice->currency) }}</td>
+                                <td class="compact-totals-value">{{ crm_money($invoice->discount, $invoice->currency) }}</td>
                             </tr>
                         @endif
                         <tr>
                             <td class="compact-totals-label">{{ $taxName }}</td>
-                            <td class="compact-totals-value">{{ money($invoice->tax, $invoice->currency) }}</td>
+                            <td class="compact-totals-value">{{ crm_money($invoice->tax, $invoice->currency) }}</td>
                         </tr>
                         <tr class="compact-totals-final">
                             <td class="compact-totals-label">{{ ucfirst(__('laravel-crm::lang.total')) }}</td>
-                            <td class="compact-totals-value">{{ money($invoice->total, $invoice->currency) }}</td>
+                            <td class="compact-totals-value">{{ crm_money($invoice->total, $invoice->currency) }}</td>
                         </tr>
                     </table>
                 </td>
