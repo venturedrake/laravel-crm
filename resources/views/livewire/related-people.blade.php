@@ -64,18 +64,18 @@
         </x-mary-form>
     </x-mary-drawer>
     @endcan
-    <div class="grid gap-y-5">
+    <div class="grid grid-cols-1 gap-y-5">
         @foreach($this->contacts as $contact)
             <x-mary-list-item :item="$contact">
                 <x-slot:value>
-                    <div class="flex flex-row justify-between">
-                        <div class="flex flex-row items-center gap-2">
+                    <div class="flex flex-row justify-between gap-2">
+                        <div class="flex flex-row items-center gap-2 min-w-0">
                             <x-mary-icon name="fas.user-circle" />
-                            <a href="{{ route('laravel-crm.people.show', $contact->entityable) }}" class="link link-hover link-primary">
+                            <a href="{{ route('laravel-crm.people.show', $contact->entityable) }}" class="link link-hover link-primary min-w-0 text-wrap wrap-anywhere">
                                 {{ $contact->entityable->name }}
                             </a>
                         </div>
-                        <div>
+                        <div class="shrink-0">
                             @can('update', $model)
                                 <x-mary-button wire:click="remove({{ $contact->entityable->id }})" class="btn-xs btn-error btn-square text-white" type="button" icon="fas.x" />
                             @endcan

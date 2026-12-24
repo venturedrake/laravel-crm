@@ -826,6 +826,7 @@ return [
     'note_unpinned' => 'note unpinned',
     'note_created' => 'note created',
     'note_updated' => 'note updated',
+    'note_changed_elsewhere' => 'This note was changed somewhere else on this page while you were editing. Saving replaces that change; cancel to see the latest version.',
     'when_does_it_start' => 'when does it start?',
     'whens_it_due' => 'when is it due?',
     'further_details' => 'further details',

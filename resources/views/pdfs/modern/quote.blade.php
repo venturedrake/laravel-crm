@@ -59,15 +59,17 @@
                         @if($organization_address->line1){{ $organization_address->line1 }}<br />@endif
                         @if($organization_address->line2){{ $organization_address->line2 }}<br />@endif
                         @if($organization_address->line3){{ $organization_address->line3 }}<br />@endif
-                        @if($organization_address->city || $organization_address->state || $organization_address->postcode)
-                            {{ $organization_address->city }} {{ $organization_address->state }} {{ $organization_address->postcode }}<br />
+                        @if($organization_address->city || $organization_address->state || $organization_address->code)
+                            {{ $organization_address->city }} {{ $organization_address->state }} {{ $organization_address->code }}<br />
                         @endif
                         {{ $organization_address->country }}
                     @elseif($address)
-                        {{ $address->line1 }}<br />
+                        @if($address->line1){{ $address->line1 }}<br />@endif
                         @if($address->line2){{ $address->line2 }}<br />@endif
                         @if($address->line3){{ $address->line3 }}<br />@endif
-                        {{ $address->city }}<br />
+                        @if($address->city || $address->state || $address->code)
+                            {{ $address->city }} {{ $address->state }} {{ $address->code }}<br />
+                        @endif
                         {{ $address->country }}
                     @endif
                 </div>

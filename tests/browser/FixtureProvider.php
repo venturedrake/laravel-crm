@@ -3,11 +3,16 @@
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 use VentureDrake\LaravelCrm\Models\Delivery;
 use VentureDrake\LaravelCrm\Models\Field;
 use VentureDrake\LaravelCrm\Models\FieldModel;
+use VentureDrake\LaravelCrm\Models\File;
+use VentureDrake\LaravelCrm\Models\Label;
+use VentureDrake\LaravelCrm\Models\Note;
 use VentureDrake\LaravelCrm\Models\Order;
 use VentureDrake\LaravelCrm\Models\Organization;
+use VentureDrake\LaravelCrm\Models\Person;
 use VentureDrake\LaravelCrm\Models\Pipeline;
 use VentureDrake\LaravelCrm\Models\Product;
 use VentureDrake\LaravelCrm\Models\ProductPrice;
@@ -166,6 +171,179 @@ class FixtureProvider extends ServiceProvider
                 $organization = Organization::where('name', $name)->latest('id')->first();
 
                 return ['id' => $organization?->id, 'annualRevenue' => $organization?->getRawOriginal('annual_revenue')];
+            });
+            // Issue #161: two files on a quote, each with the Activity row
+            // FileRelated::save() logs, so the activity tabs list each file
+            // in both the Activity and the Files tab.
+            Route::get('/fixture/files', function () {
+                $user = Auth::user();
+                $quote = Quote::create(['currency' => 'USD', 'user_owner_id' => $user->id, 'title' => 'Browser files quote']);
+                $files = [];
+                foreach (['alpha', 'beta'] as $name) {
+                    $file = $quote->files()->create([
+                        'file' => 'laravel-crm/quote/'.$quote->id.'/files/'.$name.'.txt', 'name' => $name.'.txt',
+                        'filesize' => 6, 'mime' => 'text/plain', 'disk' => 'local',
+                    ]);
+                    $quote->activities()->create([
+                        'causeable_type' => $user->getMorphClass(), 'causeable_id' => $user->id,
+                        'timelineable_type' => $quote->getMorphClass(), 'timelineable_id' => $quote->id,
+                        'recordable_type' => $file->getMorphClass(), 'recordable_id' => $file->id,
+                    ]);
+                    $files[$name] = $file->id;
+                }
+
+                return ['quote' => $quote->id, 'files' => $files];
+            });
+            // Issue #166: a quote with a pinned note and the Activity row
+            // NoteRelated::save() logs, so the activity tabs show the note in
+            // the pinned panel, the Activity tab and the Notes tab.
+            Route::get('/fixture/notes', function () {
+                $user = Auth::user();
+                $quote = Quote::create(['currency' => 'USD', 'user_owner_id' => $user->id, 'title' => 'Browser notes quote']);
+                $note = $quote->notes()->create([
+                    'content' => 'Pinned revision one', 'noted_at' => '2026-08-08 09:00:00',
+                    'pinned' => 1, 'user_created_id' => $user->id,
+                ]);
+                $quote->activities()->create([
+                    'causeable_type' => $user->getMorphClass(), 'causeable_id' => $user->id,
+                    'timelineable_type' => $quote->getMorphClass(), 'timelineable_id' => $quote->id,
+                    'recordable_type' => $note->getMorphClass(), 'recordable_id' => $note->id,
+                ]);
+
+                return ['quote' => $quote->id, 'note' => $note->id];
+            });
+            Route::get('/fixture/note-result/{id}', function ($id) {
+                $note = Note::withTrashed()->findOrFail($id);
+
+                return ['content' => $note->content, 'pinned' => (int) $note->pinned, 'deleted' => $note->trashed()];
+            });
+            // ?away= adds a wire:navigate link to that path (issue #162).
+            Route::get('/fixture/activity-tabs/{id}', function ($id) {
+                return view()->file(__DIR__.'/page.blade.php', ['component' => 'crm-activity-tabs', 'parameters' => ['model' => Quote::findOrFail($id)], 'away' => request()->query('away')]);
+            });
+            // Issue #164: an organization and a person, each with a dated
+            // task, call, meeting and lunch logged as activities, so the
+            // show pages list them in Activity and in their own tabs.
+            Route::get('/fixture/activity-narrow', function () {
+                $user = Auth::user();
+                $owner = User::firstOrCreate(['email' => 'owner@example.test'], ['name' => 'Bartholomew Montgomery-Fitzwilliam', 'crm_access' => 1, 'password' => bcrypt('test')]);
+                $assignee = User::firstOrCreate(['email' => 'assignee@example.test'], ['name' => 'Anastasia Wolverhampton-Cholmondeley', 'crm_access' => 1, 'password' => bcrypt('test')]);
+                $records = [
+                    'organization' => Organization::create(['name' => 'Narrow Screen Holdings', 'user_owner_id' => $user->id]),
+                    'person' => Person::create(['first_name' => 'Narrow', 'last_name' => 'Screen', 'user_owner_id' => $user->id]),
+                ];
+                foreach ($records as $model) {
+                    $items = [
+                        $model->tasks()->create([
+                            'name' => 'Follow up on the quarterly pricing review with the procurement team',
+                            'start_at' => '2026-08-08 09:00:00', 'due_at' => '2026-09-18 17:30:00',
+                            'user_owner_id' => $owner->id, 'user_assigned_id' => $assignee->id,
+                        ]),
+                    ];
+                    foreach (['calls', 'meetings', 'lunches'] as $relation) {
+                        $items[] = $model->$relation()->create([
+                            'name' => 'Quarterly pricing review '.$relation,
+                            'start_at' => '2026-08-08 09:00:00', 'finish_at' => '2026-08-08 10:30:00',
+                        ]);
+                    }
+                    foreach ($items as $item) {
+                        $model->activities()->create([
+                            'causeable_type' => $user->getMorphClass(), 'causeable_id' => $user->id,
+                            'timelineable_type' => $model->getMorphClass(), 'timelineable_id' => $model->id,
+                            'recordable_type' => $item->getMorphClass(), 'recordable_id' => $item->id,
+                        ]);
+                    }
+                }
+
+                return array_map(fn ($model) => $model->id, $records);
+            });
+            // Issue #165: a product with a long unbroken name, SKU, barcode
+            // and custom field value, prices in three currencies and three
+            // long-named variations, so its show page is as wide as it gets.
+            Route::get('/fixture/product-narrow', function () {
+                $user = Auth::user();
+                $product = Product::create([
+                    'name' => 'Industrial-Grade-Stainless-Steel-Hydraulic-Pressure-Regulator-Assembly',
+                    'code' => 'SKU-HYDRAULIC-REGULATOR-ASSEMBLY-0001234567',
+                    'barcode' => '9780201379624978020137962497802013796249',
+                    'description' => 'A regulator for the narrow screen test.',
+                    'user_owner_id' => $user->id,
+                ]);
+                foreach (['USD' => 1249.99, 'EUR' => 1149.5, 'GBP' => 999] as $currency => $price) {
+                    ProductPrice::create(['product_id' => $product->id, 'currency' => $currency, 'unit_price' => $price]);
+                }
+                foreach (['Small-Bore-Low-Pressure', 'Medium-Bore-Standard-Pressure', 'Large-Bore-High-Pressure'] as $order => $name) {
+                    $product->productVariations()->create([
+                        'name' => $name.'-Configuration', 'code' => 'SKU-HYDRAULIC-'.strtoupper($name),
+                        'barcode' => '97802013796249'.$order.'97802013796249', 'order' => $order, 'active' => $order !== 2,
+                    ]);
+                }
+                $field = Field::firstOrCreate(['name' => 'Datasheet'], ['type' => 'text']);
+                $product->fields()->create(['field_id' => $field->id, 'value' => 'https://example.test/datasheets/industrial-grade-stainless-steel-hydraulic-pressure-regulator.pdf']);
+
+                return ['product' => $product->id];
+            });
+            // Issue #169: a person and an organization with a long unbroken
+            // name, email, address and LinkedIn handle, labels, a custom
+            // field, each other as a related contact, and a task and a call
+            // logged as activities, so their show pages are as wide as they get.
+            Route::get('/fixture/contact-narrow', function () {
+                $user = Auth::user();
+                $records = [
+                    'organization' => Organization::create([
+                        'name' => 'Consolidated-International-Hydraulic-Engineering-Holdings',
+                        'vat_number' => 'GB123456789', 'number_of_employees' => 250,
+                        'linkedin' => 'consolidated-international-hydraulic-engineering-holdings',
+                        'description' => 'An organization for the narrow screen test.', 'user_owner_id' => $user->id,
+                    ]),
+                    'person' => Person::create([
+                        'first_name' => 'Maximilian', 'middle_name' => 'Alexander', 'last_name' => 'Wolverhampton-Cholmondeley-Fitzwilliam-Montgomery',
+                        'description' => 'A person for the narrow screen test.', 'user_owner_id' => $user->id,
+                    ]),
+                ];
+                $field = Field::firstOrCreate(['name' => 'Procurement portal'], ['type' => 'text']);
+                foreach ($records as $model) {
+                    $model->phones()->create(['number' => '+61 2 9876 5432', 'type' => 'work', 'primary' => true]);
+                    $model->emails()->create(['address' => 'procurement.department.head@consolidated-hydraulic-engineering.example.com', 'type' => 'work', 'primary' => true]);
+                    $model->addresses()->create([
+                        'external_id' => Str::uuid()->toString(),
+                        'line1' => 'Level 42, International Towers Sydney', 'line2' => 'Tower Three, 300 Barangaroo Avenue',
+                        'city' => 'Barangaroo', 'state' => 'NSW', 'code' => '2000', 'country' => 'Australia', 'primary' => true,
+                    ]);
+                    foreach (['Enterprise', 'Key account', 'Hydraulics'] as $name) {
+                        $model->labels()->attach(Label::firstOrCreate(['name' => $name], ['hex' => '05b3a9'])->id);
+                    }
+                    $model->fields()->create(['field_id' => $field->id, 'value' => 'https://procurement.example.test/suppliers/consolidated-international-hydraulic-engineering-holdings']);
+
+                    $items = [
+                        $model->tasks()->create([
+                            'name' => 'Follow up on the quarterly pricing review with the procurement team',
+                            'start_at' => '2026-08-08 09:00:00', 'due_at' => '2026-09-18 17:30:00', 'user_owner_id' => $user->id,
+                        ]),
+                        $model->calls()->create(['name' => 'Quarterly pricing review call', 'start_at' => '2026-08-08 09:00:00', 'finish_at' => '2026-08-08 10:30:00']),
+                    ];
+                    foreach ($items as $item) {
+                        $model->activities()->create([
+                            'causeable_type' => $user->getMorphClass(), 'causeable_id' => $user->id,
+                            'timelineable_type' => $model->getMorphClass(), 'timelineable_id' => $model->id,
+                            'recordable_type' => $item->getMorphClass(), 'recordable_id' => $item->id,
+                        ]);
+                    }
+                }
+                // Each is the other's related contact, as RelatedPeople saves it.
+                foreach ([[$records['organization'], $records['person']], [$records['person'], $records['organization']]] as [$model, $other]) {
+                    $model->contacts()->create(['entityable_type' => $other->getMorphClass(), 'entityable_id' => $other->id]);
+                }
+
+                return array_map(fn ($model) => $model->id, $records);
+            });
+            Route::get('/fixture/show/{type}/{id}', function ($type, $id) {
+                $class = ['organization' => Organization::class, 'person' => Person::class, 'product' => Product::class][$type];
+
+                return view()->file(__DIR__.'/page.blade.php', ['component' => 'crm-'.$type.'-show', 'parameters' => [$type => $class::findOrFail($id)]]);
+            });
+            Route::get('/fixture/file-result/{id}', function ($id) {
+                return ['deleted' => File::withTrashed()->findOrFail($id)->trashed()];
             });
             Route::get('/fixture/result/{order}', function (Order $order) {
                 $line = $order->orderProducts()->first();

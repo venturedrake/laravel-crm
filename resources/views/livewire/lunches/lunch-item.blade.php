@@ -1,26 +1,26 @@
 <x-mary-card class="border border-base-300 mt-2">
     <div class="grid gap-3">
-        <div class="flex justify-between items-start">
-            <div class="font-bold text-lg">
+        <div class="flex justify-between items-start gap-2">
+            <div class="font-bold text-lg min-w-0 flex-1 wrap-anywhere">
                 {{ $lunch->name }}
-                <div class="flex flex-row gap-1 mt-1">
+                <div class="flex flex-row flex-wrap gap-1 mt-1">
                     @if($lunch->start_at)
-                        <x-mary-badge value="{{ ucfirst(__('laravel-crm::lang.start_at')) }} {{ $lunch->start_at->format('h:i A') }} on {{ $lunch->start_at->toFormattedDateString() }}" class="badge-soft badge-sm" />
+                        <x-mary-badge value="{{ ucfirst(__('laravel-crm::lang.start_at')) }} {{ $lunch->start_at->format('h:i A') }} on {{ $lunch->start_at->toFormattedDateString() }}" class="badge-soft badge-sm h-auto min-h-(--size) py-px leading-tight" />
                     @endif
                     @if($lunch->finish_at)
-                        <x-mary-badge value="{{ ucfirst(__('laravel-crm::lang.finish_at')) }} {{ $lunch->finish_at->format('h:i A') }} on {{ $lunch->finish_at->toFormattedDateString() }}" class="badge-soft badge-sm" />
+                        <x-mary-badge value="{{ ucfirst(__('laravel-crm::lang.finish_at')) }} {{ $lunch->finish_at->format('h:i A') }} on {{ $lunch->finish_at->toFormattedDateString() }}" class="badge-soft badge-sm h-auto min-h-(--size) py-px leading-tight" />
                     @endif
                 </div>
                 @if($related)
-                    <div class="flex flex-row items-center gap-2 mt-1">
+                    <div class="flex flex-row flex-wrap items-center gap-2 mt-1 min-w-0">
                         @if(class_basename($lunch->lunchable->getMorphClass()) == 'Person')
                             <x-mary-icon name="fas.user-circle" class="text-sm" />
-                            <span class="text-sm">
+                            <span class="text-sm min-w-0 wrap-anywhere">
                                 <a href="{{ route('laravel-crm.people.show', $lunch->lunchable) }}" class="link link-hover link-primary">{{ $lunch->lunchable->name }}</a>
                             </span>
                         @elseif(class_basename($lunch->lunchable->getMorphClass()) == 'Organization')
                             <x-mary-icon name="fas.building" class="text-sm" />
-                            <span class="text-sm">
+                            <span class="text-sm min-w-0 wrap-anywhere">
                                 <a href="{{ route('laravel-crm.organizations.show', $lunch->lunchable) }}" class="link link-hover link-primary">{{ $lunch->lunchable->name }}</a>
                             </span>
                         @endif
@@ -36,7 +36,7 @@
                         <x-mary-menu-item wire:click="edit" title="{{ ucfirst(__('laravel-crm::lang.edit')) }}" />
                     @endcan
                     @can('delete crm lunches')
-                        <x-mary-menu-item onclick="modalDeleteLunchItem{{ $lunch->id }}.showModal()" title="{{ ucfirst(__('laravel-crm::lang.delete')) }}" />
+                        <x-mary-menu-item onclick="document.getElementById('modalDeleteLunchItem{{ $lunch->id }}-{{ $this->getId() }}').showModal()" title="{{ ucfirst(__('laravel-crm::lang.delete')) }}" />
                     @endcan
                 </x-mary-dropdown>
             @endcanany
@@ -91,7 +91,7 @@
             {{ $lunch->description }}
 
             @can('delete crm lunches')
-                <dialog id="modalDeleteLunchItem{{ $lunch->id }}" class="modal">
+                <dialog id="modalDeleteLunchItem{{ $lunch->id }}-{{ $this->getId() }}" class="modal">
                     <div class="modal-box text-left">
                         <h3 class="text-lg font-bold">Delete lunch?</h3>
                         <p class="py-4">You're about to delete this lunch. This action cannot be reversed.</p>

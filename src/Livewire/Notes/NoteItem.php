@@ -3,6 +3,7 @@
 namespace VentureDrake\LaravelCrm\Livewire\Notes;
 
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Livewire\Attributes\On;
 use Livewire\Component;
 use Mary\Traits\Toast;
 use VentureDrake\LaravelCrm\Models\Note;
@@ -21,6 +22,11 @@ class NoteItem extends Component
 
     public ?string $noted_at = null;
 
+    /**
+     * Another copy of this note on the page was saved while this one was being edited.
+     */
+    public bool $changedElsewhere = false;
+
     public function mount(Note $note, bool $related = false): void
     {
         $this->note = $note;
@@ -32,10 +38,14 @@ class NoteItem extends Component
     /**
      * Fill the form fields from the stored record.
      *
-     * Cancelling restores from the record rather than from a snapshot taken in edit():
-     * edit() and cancel() are separate requests, so a snapshot would have to survive the
-     * round trip on a public property. Reading the record back is both cheaper and
-     * correct when someone else has edited it in the meantime.
+     * Livewire re-queries $note on every request, but the form fields are set once and
+     * then kept, so they go stale when another copy of the note on the page is saved.
+     * edit() therefore always starts from the record, and refreshFromRecord() reloads a
+     * copy that is not being edited. Cancelling restores from the record rather than
+     * from a snapshot taken in edit(): edit() and cancel() are separate requests, so a
+     * snapshot would have to survive the round trip on a public property. Reading the
+     * record back is both cheaper and correct when someone else has edited it in the
+     * meantime.
      */
     private function hydrateFromRecord(): void
     {
@@ -45,13 +55,57 @@ class NoteItem extends Component
 
     public function edit(): void
     {
+        $this->hydrateFromRecord();
+        $this->changedElsewhere = false;
         $this->editing = true;
     }
 
     public function cancel(): void
     {
         $this->hydrateFromRecord();
+        $this->changedElsewhere = false;
         $this->editing = false;
+    }
+
+    /**
+     * One note can be mounted several times on a record page (pinned panel, Notes tab,
+     * Activity tab). Livewire never re-renders a mounted keyed child when its parent
+     * re-renders, so each copy listens for changes to its own note and refreshes itself.
+     */
+    #[On('note-item-changed.{note.id}')]
+    public function refreshFromRecord(?string $origin = null, bool $contentChanged = true): void
+    {
+        // The copy that made the change is already up to date.
+        if ($origin === $this->getId()) {
+            $this->skipRender();
+
+            return;
+        }
+
+        // Keep the user's unsaved work. Warn only when the fields being edited changed:
+        // a pin or unpin re-renders the menu, but saving would not undo it.
+        if ($this->editing) {
+            if ($contentChanged) {
+                $this->changedElsewhere = true;
+            }
+
+            return;
+        }
+
+        $this->hydrateFromRecord();
+    }
+
+    /**
+     * @param  bool  $contentChanged  Whether the stored content or noted-at time changed,
+     *                                which an open editor on another copy would overwrite.
+     */
+    private function broadcastChange(bool $contentChanged): void
+    {
+        $this->dispatch(
+            'note-item-changed.'.$this->note->id,
+            origin: $this->getId(),
+            contentChanged: $contentChanged,
+        );
     }
 
     public function update(): void
@@ -69,11 +123,13 @@ class NoteItem extends Component
 
         $this->dispatch('note-updated');
         $this->dispatch('activity-logged');
+        $this->broadcastChange($this->note->wasChanged(['content', 'noted_at']));
 
         $this->success(
             ucfirst(trans('laravel-crm::lang.note_updated'))
         );
 
+        $this->changedElsewhere = false;
         $this->editing = false;
     }
 
@@ -88,6 +144,7 @@ class NoteItem extends Component
         );
 
         $this->dispatch('note-updated-pin');
+        $this->broadcastChange(contentChanged: false);
     }
 
     public function unpin(): void
@@ -101,6 +158,7 @@ class NoteItem extends Component
         );
 
         $this->dispatch('note-updated-pin');
+        $this->broadcastChange(contentChanged: false);
     }
 
     public function delete(): void

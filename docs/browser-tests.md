@@ -6,6 +6,14 @@ The form shows a saving indicator and prevents edits and duplicate submissions d
 
 Hosts that publish package views or assets must update both together using their normal package update/publish procedure. Old published views retain the old submission behavior; new views require the rebuilt JavaScript bundle.
 
+## Navigation teardown (issue #162)
+
+`navigate-teardown.spec.js` covers Livewire responses that arrive after a `wire:navigate` link has left the page. Mary's `link=` buttons and sidebar items use `wire:navigate`. Navigation destroys the old page's Alpine tree and its Livewire components before the swap, but in-flight requests are not cancelled. Without `resources/js/livewire-teardown-guard.js`, a late response was morphed into the torn-down elements, and Alpine evaluated it without its scope. The console then showed `Alpine Expression Error` warnings, each followed by an error: `selected is not defined` (Mary tabs), `focused is not defined`, `Illegal invocation` (a drawer's `open` resolving to `window.open`) and `$wire.entangle` on `undefined`. The guard drops the response of any component that has been destroyed. On Livewire 4 the response is turned into a skip payload. On Livewire 3 its effects are emptied.
+
+The spec holds `/update` responses with `page.route()`. It loads the activity tabs for a quote and opens two lazy tabs. It then opens two more and refreshes every component while the responses are held, follows a `wire:navigate` link to the organization create form, and releases the responses. It does this three times. After each round it checks that no scope errors were logged and that the destination form still saves. Two control cases (direct load with tab switching, and navigating with nothing in flight) must log nothing. Only errors of this shape are counted. Browser-extension and Echo console noise is ignored.
+
+The fixture page renders `<x-mary-toast />`, as `layouts/app.blade.php` does, so `toast()` effects have a handler.
+
 ## Run the browser suite
 
 Requirements: the package's Composer dependencies, Node/npm and a PHP version supported by those dependencies.

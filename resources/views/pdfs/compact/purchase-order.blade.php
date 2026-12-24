@@ -53,15 +53,17 @@
                         @if($organization_address->line1){{ $organization_address->line1 }}<br />@endif
                         @if($organization_address->line2){{ $organization_address->line2 }}<br />@endif
                         @if($organization_address->line3){{ $organization_address->line3 }}<br />@endif
-                        @if($organization_address->city || $organization_address->state || $organization_address->postcode)
-                            {{ $organization_address->city }} {{ $organization_address->state }} {{ $organization_address->postcode }}<br />
+                        @if($organization_address->city || $organization_address->state || $organization_address->code)
+                            {{ $organization_address->city }} {{ $organization_address->state }} {{ $organization_address->code }}<br />
                         @endif
                         {{ $organization_address->country }}
                     @elseif($address)
-                        {{ $address->line1 }}<br />
+                        @if($address->line1){{ $address->line1 }}<br />@endif
                         @if($address->line2){{ $address->line2 }}<br />@endif
                         @if($address->line3){{ $address->line3 }}<br />@endif
-                        {{ $address->city }}<br />
+                        @if($address->city || $address->state || $address->code)
+                            {{ $address->city }} {{ $address->state }} {{ $address->code }}<br />
+                        @endif
                         {{ $address->country }}
                     @endif
                 </div>
@@ -73,10 +75,12 @@
                     @if($purchaseOrder->delivery_type == 'pickup')
                         {{ strtoupper(__('laravel-crm::lang.pickup')) }}
                     @elseif($purchaseOrder->address)
-                        {{ $purchaseOrder->address->line1 }}<br />
+                        @if($purchaseOrder->address->line1){{ $purchaseOrder->address->line1 }}<br />@endif
                         @if($purchaseOrder->address->line2){{ $purchaseOrder->address->line2 }}<br />@endif
                         @if($purchaseOrder->address->line3){{ $purchaseOrder->address->line3 }}<br />@endif
-                        {{ $purchaseOrder->address->city }} {{ $purchaseOrder->address->state }} {{ $purchaseOrder->address->postcode }}<br />
+                        @if($purchaseOrder->address->city || $purchaseOrder->address->state || $purchaseOrder->address->code)
+                            {{ $purchaseOrder->address->city }} {{ $purchaseOrder->address->state }} {{ $purchaseOrder->address->code }}<br />
+                        @endif
                         {{ $purchaseOrder->address->country }}
                         @if($purchaseOrder->address->contact)
                             <br /><strong>{{ ucfirst(__('laravel-crm::lang.delivery_contact')) }}:</strong> {{ $purchaseOrder->address->contact }}

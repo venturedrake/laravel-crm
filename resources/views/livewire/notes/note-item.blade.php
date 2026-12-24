@@ -1,18 +1,18 @@
 <x-mary-card class="border border-base-300 mt-2">
     <div class="grid gap-3">
-        <div class="flex justify-between items-start">
-            <div class="font-bold text-lg">
+        <div class="flex justify-between items-start gap-2">
+            <div class="font-bold text-lg min-w-0 flex-1 wrap-anywhere">
                 {{ $note->created_at->diffForHumans() }} - {{ $note->createdByUser->name }}<br />
                 @if($related)
-                    <div class="flex flex-row items-center gap-2 mt-1">
+                    <div class="flex flex-row flex-wrap items-center gap-2 mt-1 min-w-0">
                         @if(class_basename($note->noteable->getMorphClass()) == 'Person')
                             <x-mary-icon name="fas.user-circle" class="text-sm" />
-                            <span class="text-sm">
+                            <span class="text-sm min-w-0 wrap-anywhere">
                                 <a href="{{ route('laravel-crm.people.show', $note->noteable) }}" class="link link-hover link-primary">{{ $note->noteable->name }}</a>
                             </span>
                         @elseif(class_basename($note->noteable->getMorphClass()) == 'Organization')
                             <x-mary-icon name="fas.building" class="text-sm" />
-                            <span class="text-sm">
+                            <span class="text-sm min-w-0 wrap-anywhere">
                                 <a href="{{ route('laravel-crm.organizations.show', $note->noteable) }}" class="link link-hover link-primary">{{ $note->noteable->name }}</a>
                             </span>
                         @endif
@@ -33,7 +33,7 @@
                         @endif
                     @endcan
                     @can('delete crm notes')
-                        <x-mary-menu-item onclick="modalDeleteNoteItem{{ $note->id }}.showModal()" title="{{ ucfirst(__('laravel-crm::lang.delete')) }}" />
+                        <x-mary-menu-item onclick="document.getElementById('modalDeleteNoteItem{{ $note->id }}-{{ $this->getId() }}').showModal()" title="{{ ucfirst(__('laravel-crm::lang.delete')) }}" />
                     @endcan
                 </x-mary-dropdown>
             @endcanany
@@ -42,6 +42,9 @@
         @if($editing)
             <x-mary-form wire:submit="update">
                 <div class="grid gap-3">
+                    @if($changedElsewhere)
+                        <x-mary-alert icon="o-exclamation-triangle" class="alert-warning alert-soft" title="{{ ucfirst(__('laravel-crm::lang.note_changed_elsewhere')) }}" />
+                    @endif
                     <x-mary-textarea wire:model="content" label="{{ ucfirst(__('laravel-crm::lang.note')) }}" rows="5" />
                     <x-mary-datetime wire:model="noted_at" label="{{ ucfirst(__('laravel-crm::lang.noted_at')) }}" type="datetime-local" />
                 </div>
@@ -65,7 +68,7 @@
             @endif
 
             @can('delete crm notes')
-                <dialog id="modalDeleteNoteItem{{ $note->id }}" class="modal">
+                <dialog id="modalDeleteNoteItem{{ $note->id }}-{{ $this->getId() }}" class="modal">
                     <div class="modal-box text-left">
                         <h3 class="text-lg font-bold">Delete note?</h3>
                         <p class="py-4">You're about to delete this note. This action cannot be reversed.</p>
