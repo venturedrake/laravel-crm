@@ -17,6 +17,7 @@ use VentureDrake\LaravelCrm\Support\LineAmount;
 use VentureDrake\LaravelCrm\Support\Money;
 use VentureDrake\LaravelCrm\Support\PdfTemplateRegistry;
 use VentureDrake\LaravelCrm\Support\Quantity;
+use VentureDrake\LaravelCrm\Support\UserOption;
 use VentureDrake\LaravelCrm\Traits\ResolvesProductVariation;
 
 class QuoteService
@@ -57,7 +58,7 @@ class QuoteService
                 'adjustments' => $request->adjustment,
                 'total' => $request->total,
                 'pdf_template' => PdfTemplateRegistry::sanitize($request->pdf_template ?? null),
-                'user_owner_id' => $request->user_owner_id,
+                'user_owner_id' => UserOption::id($request->user_owner_id),
                 'pipeline_id' => optional(PipelineStage::find($request->pipeline_stage_id))->pipeline?->id,
                 'pipeline_stage_id' => $request->pipeline_stage_id ?? null,
             ]);
@@ -143,7 +144,7 @@ class QuoteService
                 'adjustments' => $request->adjustment,
                 'total' => $request->total,
                 'pdf_template' => PdfTemplateRegistry::resolveUpdate($request->pdf_template ?? null, $quote->pdf_template),
-                'user_owner_id' => $request->user_owner_id,
+                'user_owner_id' => UserOption::id($request->user_owner_id),
                 'pipeline_id' => optional(PipelineStage::find($request->pipeline_stage_id))->pipeline?->id,
                 'pipeline_stage_id' => $request->pipeline_stage_id ?? null,
             ]);
@@ -288,7 +289,7 @@ class QuoteService
     {
         $newProduct = Product::create([
             'name' => $product['product_id'],
-            'user_owner_id' => $request->user_owner_id,
+            'user_owner_id' => UserOption::id($request->user_owner_id),
         ]);
 
         $newProduct->productPrices()->create([

@@ -19,6 +19,7 @@ use VentureDrake\LaravelCrm\Support\LineAmount;
 use VentureDrake\LaravelCrm\Support\Money;
 use VentureDrake\LaravelCrm\Support\PdfTemplateRegistry;
 use VentureDrake\LaravelCrm\Support\Quantity;
+use VentureDrake\LaravelCrm\Support\UserOption;
 use VentureDrake\LaravelCrm\Support\XeroDocumentPush;
 use VentureDrake\LaravelCrm\Traits\ResolvesProductVariation;
 
@@ -65,7 +66,7 @@ class PurchaseOrderService
                 'tax' => $request->tax ?? null,
                 'total' => $request->total ?? null,
                 'pdf_template' => PdfTemplateRegistry::sanitize($request->pdf_template ?? null),
-                'user_owner_id' => $request->user_owner_id ?? auth()->user()->id,
+                'user_owner_id' => UserOption::id($request->user_owner_id ?? auth()->user()->id),
             ]);
 
             // The form validates the address; a caller that skips it (the legacy
@@ -147,7 +148,7 @@ class PurchaseOrderService
                 'tax' => $request->tax,
                 'total' => $request->total,
                 'pdf_template' => PdfTemplateRegistry::resolveUpdate($request->pdf_template ?? null, $purchaseOrder->pdf_template),
-                'user_owner_id' => $request->user_owner_id ?? auth()->user()->id,
+                'user_owner_id' => UserOption::id($request->user_owner_id ?? auth()->user()->id),
             ]);
 
             if ($request->delivery_type == 'deliver' && $request->has('delivery_address')) {
@@ -409,7 +410,7 @@ class PurchaseOrderService
     {
         $newProduct = Product::create([
             'name' => $product['id'],
-            'user_owner_id' => $request->user_owner_id ?? auth()->user()->id,
+            'user_owner_id' => UserOption::id($request->user_owner_id ?? auth()->user()->id),
         ]);
 
         $newProduct->productPrices()->create([

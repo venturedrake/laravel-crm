@@ -18,6 +18,7 @@ use VentureDrake\LaravelCrm\Support\LineAmount;
 use VentureDrake\LaravelCrm\Support\Money;
 use VentureDrake\LaravelCrm\Support\PdfTemplateRegistry;
 use VentureDrake\LaravelCrm\Support\Quantity;
+use VentureDrake\LaravelCrm\Support\UserOption;
 use VentureDrake\LaravelCrm\Support\XeroDocumentPush;
 use VentureDrake\LaravelCrm\Traits\ResolvesProductVariation;
 
@@ -64,7 +65,7 @@ class InvoiceService
                 // Nothing is paid yet; syncTotals() sets amount_due to the total.
                 'amount_paid' => 0,
                 'pdf_template' => PdfTemplateRegistry::sanitize($request->pdf_template ?? null),
-                'user_owner_id' => $request->user_owner_id ?? auth()->user()->id,
+                'user_owner_id' => UserOption::id($request->user_owner_id ?? auth()->user()->id),
             ]);
 
             if (isset($request->products)) {
@@ -149,7 +150,7 @@ class InvoiceService
                 // subtotal, tax and total: syncTotals() sets them from the
                 // lines, or leaves them be on a paid invoice.
                 'pdf_template' => PdfTemplateRegistry::resolveUpdate($request->pdf_template ?? null, $invoice->pdf_template),
-                'user_owner_id' => $request->user_owner_id ?? auth()->user()->id,
+                'user_owner_id' => UserOption::id($request->user_owner_id ?? auth()->user()->id),
             ]);
 
             if (isset($request->products)) {
@@ -456,7 +457,7 @@ class InvoiceService
     {
         $newProduct = Product::create([
             'name' => $product['id'],
-            'user_owner_id' => $request->user_owner_id ?? auth()->user()->id,
+            'user_owner_id' => UserOption::id($request->user_owner_id ?? auth()->user()->id),
         ]);
 
         $newProduct->productPrices()->create([
