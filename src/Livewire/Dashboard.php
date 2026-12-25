@@ -4,7 +4,9 @@ namespace VentureDrake\LaravelCrm\Livewire;
 
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
+use Illuminate\Database\Eloquent\Builder;
 use Livewire\Component;
+use Money\Exception\UnknownCurrencyException;
 use VentureDrake\LaravelCrm\Models\Activity;
 use VentureDrake\LaravelCrm\Models\Deal;
 use VentureDrake\LaravelCrm\Models\Delivery;
@@ -77,7 +79,61 @@ class Dashboard extends Component
         return number_format($amountInCents / 100, 2);
     }
 
+    /**
+     * A stored amount column summed per currency and formatted for display: the
+     * CRM currency first, then the others by code. Amounts in different
+     * currencies are never added together or converted.
+     *
+     * Rows with no currency count in the CRM currency. A currency that sums to
+     * zero is left out, unless they all do: then it is one zero in the CRM
+     * currency. It is one query however many currencies there are.
+     *
+     * @return array<int, string>
+     */
+    protected function totalsByCurrency(Builder $query, string $column): array
+    {
+        $crmCurrency = strtoupper($this->getCurrency());
+        $totals = [];
+
+        // toBase() keeps the team and soft delete scopes.
+        $rows = $query->toBase()
+            ->select('currency')
+            ->selectRaw("SUM({$column}) as currency_total")
+            ->groupBy('currency')
+            ->get();
+
+        foreach ($rows as $row) {
+            $currency = strtoupper(trim((string) $row->currency)) ?: $crmCurrency;
+            $totals[$currency] = ($totals[$currency] ?? 0) + (int) $row->currency_total;
+        }
+
+        $totals = array_filter($totals) ?: [$crmCurrency => 0];
+        ksort($totals);
+
+        return collect($totals)
+            ->sortBy(fn (int $total, string $currency) => $currency === $crmCurrency ? 0 : 1)
+            ->map(fn (int $total, string $currency) => $this->formatTotal($total, $currency))
+            ->values()
+            ->all();
+    }
+
+    /**
+     * The API accepts any three characters as a currency, and crm_money() throws
+     * on a code it doesn't know. One such row must not take the dashboard down.
+     */
+    protected function formatTotal(int $total, string $currency): string
+    {
+        try {
+            return (string) crm_money($total, $currency);
+        } catch (UnknownCurrencyException) {
+            return $currency.' '.$this->formatMoney($total);
+        }
+    }
+
     // --- Stat computations ---
+
+    // The *Value properties below add every currency together. The dashboard
+    // shows the *Totals ones; the others stay for published copies of its view.
 
     public function getOpenLeadsCountProperty(): int
     {
@@ -133,6 +189,17 @@ class Dashboard extends Component
         return (int) Deal::whereNull('closed_status')->sum('amount');
     }
 
+    /**
+     * @return array<int, string>
+     */
+    public function getOpenDealsTotalsProperty(): array
+    {
+        return $this->totalsByCurrency(
+            Deal::whereNull('closed_status'),
+            'amount'
+        );
+    }
+
     public function getWonDealsCountProperty(): int
     {
         [$start, $end] = $this->getDateRange();
@@ -149,6 +216,19 @@ class Dashboard extends Component
         return (int) Deal::where('closed_status', 'won')
             ->whereBetween('closed_at', [$start, $end])
             ->sum('amount');
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function getWonDealsTotalsProperty(): array
+    {
+        [$start, $end] = $this->getDateRange();
+
+        return $this->totalsByCurrency(
+            Deal::where('closed_status', 'won')->whereBetween('closed_at', [$start, $end]),
+            'amount'
+        );
     }
 
     public function getLostDealsCountProperty(): int
@@ -174,6 +254,19 @@ class Dashboard extends Component
         return (int) Quote::whereBetween('created_at', [$start, $end])->sum('total');
     }
 
+    /**
+     * @return array<int, string>
+     */
+    public function getQuotesTotalsProperty(): array
+    {
+        [$start, $end] = $this->getDateRange();
+
+        return $this->totalsByCurrency(
+            Quote::whereBetween('created_at', [$start, $end]),
+            'total'
+        );
+    }
+
     public function getOrdersCountProperty(): int
     {
         [$start, $end] = $this->getDateRange();
@@ -188,6 +281,19 @@ class Dashboard extends Component
         return (int) Order::whereBetween('created_at', [$start, $end])->sum('total');
     }
 
+    /**
+     * @return array<int, string>
+     */
+    public function getOrdersTotalsProperty(): array
+    {
+        [$start, $end] = $this->getDateRange();
+
+        return $this->totalsByCurrency(
+            Order::whereBetween('created_at', [$start, $end]),
+            'total'
+        );
+    }
+
     public function getInvoicesOutstandingCountProperty(): int
     {
         return Invoice::whereNull('fully_paid_at')->count();
@@ -198,6 +304,17 @@ class Dashboard extends Component
         return (int) Invoice::whereNull('fully_paid_at')
             ->where('amount_due', '>', 0)
             ->sum('amount_due');
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function getInvoicesOutstandingTotalsProperty(): array
+    {
+        return $this->totalsByCurrency(
+            Invoice::whereNull('fully_paid_at')->where('amount_due', '>', 0),
+            'amount_due'
+        );
     }
 
     public function getInvoicesPaidCountProperty(): int
@@ -216,6 +333,19 @@ class Dashboard extends Component
         return (int) Invoice::whereNotNull('fully_paid_at')
             ->whereBetween('fully_paid_at', [$start, $end])
             ->sum('total');
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function getInvoicesPaidTotalsProperty(): array
+    {
+        [$start, $end] = $this->getDateRange();
+
+        return $this->totalsByCurrency(
+            Invoice::whereNotNull('fully_paid_at')->whereBetween('fully_paid_at', [$start, $end]),
+            'total'
+        );
     }
 
     public function getNewPeopleCountProperty(): int
