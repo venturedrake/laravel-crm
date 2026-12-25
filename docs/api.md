@@ -54,6 +54,26 @@ The API ships with the package; you only need to wire Sanctum into the host appl
 
 ---
 
+## Disabling the API
+
+The API is on by default. If you don't use it, turn it off in the host app's `.env`:
+
+```dotenv
+LARAVEL_CRM_API_ENABLED=false
+```
+
+None of the API routes are then registered, including `POST auth/token`, and every path under
+`/crm/api/v2` returns `404`.
+
+- If you cache config or routes, run `php artisan config:cache` and `php artisan route:cache` again
+  after changing it.
+- It does not depend on `LARAVEL_CRM_USER_INTERFACE`. You can turn off the web interface and keep the
+  API, or the other way round.
+- Existing tokens are not revoked. They work again if you turn the API back on, and they still work
+  on any Sanctum routes of your own.
+
+---
+
 ## Authentication
 
 The API uses Sanctum personal access tokens. There are two ways to obtain one:

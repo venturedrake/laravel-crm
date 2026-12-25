@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Calendar
 - Payments
 
+### Added
+- **The REST API can be turned off.** Set `LARAVEL_CRM_API_ENABLED=false` (config key `api_enabled`) and no `/crm/api/v2` routes are registered, including `POST auth/token`, so every API path returns a 404. The default is `true`, so existing installs see no change. It does not depend on `LARAVEL_CRM_USER_INTERFACE`. If you cache config or routes, rebuild both caches after changing it. See [Disabling the API](docs/api.md#disabling-the-api). Covered by `tests/Feature/Routing/ApiDisabledTest.php` and `tests/Feature/Routing/ApiWithoutUserInterfaceTest.php`
+
 ## 2.7.8 - 2026-12-13
 
 A bug-fix release. Read the [2.7.8 upgrade notes](docs/upgrading.md#278): the built CSS changed, 12 views changed, and a blank address is no longer saved.

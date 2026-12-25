@@ -1381,7 +1381,11 @@ class LaravelCrmServiceProvider extends ServiceProvider
         }
 
         Route::group($apiGroup, function () {
-            $this->loadRoutesFrom(__DIR__.'/Http/api-routes.php');
+            // Defaults to true so a config cache built before this key existed
+            // keeps the API.
+            if (config('laravel-crm.api_enabled', true)) {
+                $this->loadRoutesFrom(__DIR__.'/Http/api-routes.php');
+            }
         });
     }
 

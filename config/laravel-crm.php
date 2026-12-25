@@ -200,6 +200,22 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Laravel CRM REST API
+    |--------------------------------------------------------------------------
+    |
+    | Set this to false if you don't use the REST API (/crm/api/v2). None of
+    | its routes are registered, so every API path returns a 404. This does
+    | not depend on the user interface setting above.
+    |
+    | If you cache your config or routes, run config:cache and route:cache
+    | again after changing this.
+    |
+    */
+
+    'api_enabled' => env('LARAVEL_CRM_API_ENABLED', true),
+
+    /*
+    |--------------------------------------------------------------------------
     | Optional Modules
     |--------------------------------------------------------------------------
     |

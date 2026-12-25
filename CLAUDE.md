@@ -172,5 +172,7 @@ Tokens can be issued via `POST /crm/api/v2/auth/token` or via the ops command
 `laravel-crm-api` enforces 60 req/min/user (authenticated) and 30 req/min/IP (unauthenticated).
 Multi-tenancy uses the optional `X-Team-ID` header.
 
+`LARAVEL_CRM_API_ENABLED=false` (`laravel-crm.api_enabled`, default `true`) skips registering the API routes, so they 404. It is independent of `user_interface`. The key is top-level, not under `api`, because `mergeConfigFrom` only merges the top level and a host's published `api` block would hide a nested key.
+
 See **[docs/api.md](docs/api.md)** for the full reference: install steps, auth flow, required
 headers, endpoint matrix, error format, rate limits, and worked examples.

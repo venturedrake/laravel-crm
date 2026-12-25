@@ -30,6 +30,25 @@ test('user interface defaults to true', function () {
     expect((bool) config('laravel-crm.user_interface'))->toBeTrue();
 });
 
+test('api enabled defaults to true', function () {
+    expect(config('laravel-crm.api_enabled'))->toBeTrue();
+});
+
+test('api enabled honours the LARAVEL_CRM_API_ENABLED env var', function () {
+    putenv('LARAVEL_CRM_API_ENABLED=false');
+    $_ENV['LARAVEL_CRM_API_ENABLED'] = 'false';
+    $_SERVER['LARAVEL_CRM_API_ENABLED'] = 'false';
+
+    try {
+        $config = require __DIR__.'/../../config/laravel-crm.php';
+
+        expect($config['api_enabled'])->toBeFalse();
+    } finally {
+        putenv('LARAVEL_CRM_API_ENABLED');
+        unset($_ENV['LARAVEL_CRM_API_ENABLED'], $_SERVER['LARAVEL_CRM_API_ENABLED']);
+    }
+});
+
 test('encrypt db fields defaults to false', function () {
     expect((bool) config('laravel-crm.encrypt_db_fields'))->toBeFalse();
 });
