@@ -178,6 +178,59 @@ exists and composer reports the script returned a non-zero exit code. Delete the
 
 ## Version-specific notes
 
+## 2.7.9
+
+This is a bug-fix release that also lets you turn off the REST API. Run these commands in the host
+application when upgrading from 2.7.8.
+
+```bash
+composer update venturedrake/laravel-crm
+php artisan laravelcrm:update
+```
+
+This patch adds no migrations, and the built assets did not change. The Artisan command advances
+the `db_version` marker to 2.7.9.
+
+### New config key: turn off the REST API
+
+`api_enabled` (`LARAVEL_CRM_API_ENABLED`) defaults to `true`, so the API keeps working as before.
+Set it to `false` and no `/crm/api/v2` routes are registered. The key arrives through
+`mergeConfigFrom`, so you do not need to re-publish the config. If you cache config or routes,
+rebuild both caches after changing it. See [Disabling the API](api.md#disabling-the-api).
+
+### Amounts in currencies without two decimals
+
+The CRM stores every amount as the amount x 100, but displayed it as if it were in the currency's
+own minor units. Yen (JPY) amounts showed 100 times too big, and Kuwaiti dinar (KWD) amounts 10
+times too small. They now show at the right scale (#171). **USD, EUR, AUD and other two-decimal
+currencies look the same as before.**
+
+- **No records are recalculated.** The stored amounts were right; only the display was wrong. If
+  someone entered amounts at the wrong scale to make them look right, correct those by hand.
+- **Currencies with no decimals now round to whole units.** Lines, tax and payments in a currency
+  like JPY are rounded when they are calculated. An older document keeps its stored amounts until
+  it is edited and saved.
+- **Older invoices that owe a fraction of a yen can be paid off.** A payment within a yen of the
+  balance settles the invoice.
+- **Use `crm_money()` in your own code.** If your host application or your published views call
+  `money($amount, $currency)` on a CRM amount, change it to `crm_money($amount, $currency)`.
+  `money()` still shows the wrong scale for these currencies.
+
+### Views to re-publish
+
+If you have published views into `resources/views/vendor/laravel-crm`, this release changes these 39.
+An old copy still shows JPY, KWD and similar amounts at the wrong scale. If you only use two-decimal
+currencies, an old copy looks the same as the new one.
+
+| Where the amounts show | Views |
+|---|---|
+| PDFs | `invoices/pdf.blade.php`, `quotes/pdf.blade.php`, `orders/pdf.blade.php`, `purchase-orders/pdf.blade.php`, and `invoice`, `quote`, `order` and `purchase-order.blade.php` in each of `pdfs/bold/`, `pdfs/compact/`, `pdfs/modern/` and `pdfs/professional/` |
+| Record pages, indexes, boards and the dashboard | `livewire/dashboard.blade.php`, `livewire/deals/deal-show.blade.php`, `livewire/invoices/invoice-show.blade.php`, `livewire/kanban-board/record.blade.php`, `livewire/leads/lead-show.blade.php`, `livewire/orders/order-index.blade.php`, `livewire/orders/order-related-index.blade.php`, `livewire/orders/order-show.blade.php`, `livewire/organizations/organization-show.blade.php`, `livewire/products/product-index.blade.php`, `livewire/products/product-show.blade.php`, `livewire/purchase-orders/purchase-order-show.blade.php`, `livewire/quotes/quote-show.blade.php` |
+| Emails | `mail/templates/send-invoice/message.blade.php`, `mail/templates/send-purchase-order/message.blade.php`, `mail/templates/send-quote/message.blade.php` |
+| Portal | `portal/invoices/show.blade.php`, `portal/purchase-orders/show.blade.php`, `portal/quotes/show.blade.php` |
+
+If you upgrade from an earlier version, also follow the 2.7.8 notes.
+
 ## 2.7.8
 
 This is a bug-fix release. Run these commands in the host application when upgrading from 2.7.7.

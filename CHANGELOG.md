@@ -10,8 +10,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Calendar
 - Payments
 
+## 2.7.9 - 2026-12-26
+
+A bug-fix release that also lets you turn off the REST API. Read the [2.7.9 upgrade notes](docs/upgrading.md#279): 39 views changed, and there is one new config key, `api_enabled`.
+
 ### Added
 - **The REST API can be turned off.** Set `LARAVEL_CRM_API_ENABLED=false` (config key `api_enabled`) and no `/crm/api/v2` routes are registered, including `POST auth/token`, so every API path returns a 404. The default is `true`, so existing installs see no change. It does not depend on `LARAVEL_CRM_USER_INTERFACE`. If you cache config or routes, rebuild both caches after changing it. See [Disabling the API](docs/api.md#disabling-the-api). Covered by `tests/Feature/Routing/ApiDisabledTest.php` and `tests/Feature/Routing/ApiWithoutUserInterfaceTest.php`
+
+### Changed
+- **Version bumped to `2.7.9`.** This is a patch release. It adds no migrations or dependency changes, and the built assets did not change. It adds one config key, `api_enabled`, and the `payment_rounds_to_zero` language key
+
+### Fixed
+- **Amounts in JPY, KWD and other currencies without two decimals showed at the wrong scale.** Every amount is stored as the amount x 100, whatever the currency, but `money()` reads an integer in the currency's own ISO minor units. So yen amounts showed 100 times too big and Kuwaiti dinar amounts 10 times too small, on record pages, indexes, boards, PDFs, emails and the portal. The new `crm_money()` helper (`Support\Money::format()`) rescales a stored amount for display, and is now used for every stored amount. In a currency with no decimals, lines, tax and payments are now rounded to whole units when they are calculated. An invoice saved before this release can still owe a fraction of a yen, so a payment within a yen of the balance settles it, and a payment that rounds to zero is refused with a message. Stored amounts are not changed, and two-decimal currencies look the same as before. Fixes #171. 39 views changed. Covered by `tests/Feature/Livewire/InvoiceCurrencyScaleTest.php`, `tests/Feature/CrmMoneyHelperUsageTest.php`, `tests/Unit/Support/MoneyTest.php`, `tests/Unit/Support/LineAmountTest.php` and `tests/Unit/CheckAmountHelperTest.php`
 
 ## 2.7.8 - 2026-12-13
 
