@@ -3,10 +3,11 @@
 namespace VentureDrake\LaravelCrm\Livewire\Settings\Permissions;
 
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Illuminate\Validation\ValidationException;
 use Livewire\Component;
 use Mary\Traits\Toast;
-use Spatie\Permission\Models\Permission;
 use VentureDrake\LaravelCrm\Models\Role;
+use VentureDrake\LaravelCrm\Services\RoleService;
 
 class RoleShow extends Component
 {
@@ -20,17 +21,17 @@ class RoleShow extends Component
         if ($role = Role::find($id)) {
             $this->authorize('delete', $role);
 
-            if (! in_array($role->name, ['Owner', 'Admin']) && $role->users->count() < 1) {
-                foreach (Permission::all() as $permission) {
-                    $permission->removeRole($role);
-                }
+            $isReset = $role->isCustomised();
 
-                $role->delete();
+            try {
+                app(RoleService::class)->delete($role);
+            } catch (ValidationException $e) {
+                $this->error($e->getMessage());
 
-                $this->success(ucfirst(trans('laravel-crm::lang.role_deleted')), redirectTo: route('laravel-crm.roles.index'));
-            } else {
-                $this->error(ucfirst(trans('laravel-crm::lang.role_cant_be_deleted')));
+                return;
             }
+
+            $this->success(ucfirst(trans('laravel-crm::lang.'.($isReset ? 'role_reset' : 'role_deleted'))), redirectTo: route('laravel-crm.roles.index'));
         }
     }
 

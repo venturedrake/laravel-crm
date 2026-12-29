@@ -114,6 +114,10 @@ second one is what applies them — `php artisan migrate` alone is not sufficien
 It leaves published migrations that have already run, permissions you removed from a role, and lookup
 data you changed as they are.
 
+With teams on, an install from before the default roles were shared may have to run
+`php artisan laravelcrm:consolidate-roles` first. See the
+[upgrade notes](docs/upgrading.md#teams-share-the-default-roles).
+
 Two commands, because they need different permissions and run at different times:
 
 | Command | Does | When |

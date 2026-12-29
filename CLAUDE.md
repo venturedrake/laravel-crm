@@ -31,7 +31,8 @@ composer test-coverage  # Generates HTML coverage report
 
 # Key artisan commands (run from a host app)
 php artisan laravelcrm:install              # Initial setup
-php artisan laravelcrm:permissions          # Seed roles & permissions
+php artisan laravelcrm:permissions          # Teams: bring old per-team role copies up to date
+php artisan laravelcrm:consolidate-roles    # Teams: merge unchanged role copies into the shared roles (dry run without --force)
 php artisan laravelcrm:sample-data          # Generate dev sample data
 php artisan laravelcrm:add-user             # Add a user with CRM access
 php artisan laravelcrm:encrypt              # Encrypt sensitive DB fields
@@ -155,7 +156,7 @@ All components are manually registered in `LaravelCrmServiceProvider` (not auto-
 
 - **Xero**: `dcblogdev/laravel-xero` (pinned 1.1.3) — **optional**, in `suggest` + `require-dev`, not `require`. Every published version caps `guzzlehttp/guzzle` at `^7.9.3`, so having it in `require` made the package uninstallable on Guzzle 8 (i.e. a stock Laravel 13.32+ app). Because the `Dcblogdev\*` classes may be absent, **every runtime reference to one must go through `src/Support/XeroIntegration.php`** (`installed()` / `connected()`); a bare `Xero::isConnected()` is a fatal error on an install without the package. `tests/Feature/Support/XeroIntegrationTest.php` fails the build for any file under `src/` or `resources/` that reaches a `Dcblogdev\` class — by imported alias or fully qualified — without calling `XeroIntegration::installed()`/`::connected()` somewhere in that file. Imports and parameter type hints are exempt (PHP resolves neither eagerly, which is why `XeroTokenObserver` is safe). Comments are stripped with PHP's tokenizer before either half of the check runs, so naming the gate in a comment or docblock does not count as calling it. The check is per file, not per line, so a file that already has a legitimate guarded call will not flag a second unguarded one — keep new call sites inside an existing guard. Invoice and purchase-order line items take `ItemCode` / `Description` from `src/Support/XeroLineItem.php` (a variation's code only when a synced `XeroItem` already has it; variations are never created as Xero items). Mirror models in `src/Models/Xero*.php`; sync via observers; settings managed via `src/Livewire/Settings/Integrations/Xero/`
 - **ClickSend SMS**: `src/Services/ClickSendService.php` — SMS campaign dispatch; settings keys `clicksend_username`, `clicksend_api_key`, `clicksend_default_from`
-- **Spatie Permissions**: roles seeded by `laravelcrm:permissions`; `laravel-crm.teams=true` requires Spatie teams mode
+- **Spatie Permissions**: `laravel-crm.teams=true` requires Spatie teams mode. Roles and permissions are seeded by `LaravelCrmTablesSeeder`. With teams on, the seeded roles are shared rows with a null `team_id`, and a team has its own copy only of a role it changed. Look one up with `Role::resolveForTeam($name, $teamId)`, never by `team_id` or bare name; change one through `src/Services/RoleService.php`, which makes the copy. `src/Support/SharedRoles.php` must stay on the query builder: it has to run on installs where loading Spatie's roles runs out of memory
 - **PDF**: `barryvdh/laravel-dompdf` and `mpdf/mpdf` for quotes/invoices
 - **Flash notifications**: `php-flasher/flasher-laravel` for non-Livewire flash messages
 

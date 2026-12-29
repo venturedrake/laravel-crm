@@ -4,6 +4,7 @@ namespace VentureDrake\LaravelCrm\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Spatie\Permission\PermissionRegistrar;
 use VentureDrake\LaravelCrm\Models\Role;
 
 class HasCrmAccess
@@ -31,11 +32,13 @@ class HasCrmAccess
                 'crm_access' => 1,
             ])->save();
         } elseif (config('laravel-crm.teams') && auth()->user()->currentTeam && auth()->user()->currentTeam->user_id == auth()->user()->id && ! auth()->user()->hasRole('Owner')) {
-            if ($role = Role::where([
-                'name' => 'Owner',
-                'team_id' => auth()->user()->currentTeam->id,
-                'crm_role' => 1,
-            ])->first()) {
+            $teamId = auth()->user()->currentTeam->id;
+
+            if ($role = Role::resolveForTeam('Owner', $teamId)) {
+                // The role may be the one all teams share, so it is the team of
+                // the assignment that keeps it to this team.
+                app(PermissionRegistrar::class)->setPermissionsTeamId($teamId);
+
                 auth()->user()->assignRole($role);
             }
 

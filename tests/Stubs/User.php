@@ -102,7 +102,10 @@ class User extends Authenticatable
 
     public function assignRole($role)
     {
-        $this->roles()->syncWithoutDetaching([is_object($role) ? $role->getKey() : $role]);
+        // As Spatie does: with teams on, the assignment is for the current one.
+        $this->roles()->syncWithoutDetaching([
+            is_object($role) ? $role->getKey() : $role => config('permission.teams') ? ['team_id' => getPermissionsTeamId()] : [],
+        ]);
 
         return $this;
     }

@@ -18,6 +18,7 @@ use VentureDrake\LaravelCrm\Models\Quote;
 use VentureDrake\LaravelCrm\Models\Role;
 use VentureDrake\LaravelCrm\Support\CrmSchema;
 use VentureDrake\LaravelCrm\Support\HostTeams;
+use VentureDrake\LaravelCrm\Support\SharedRoles;
 
 class TeamObserver
 {
@@ -49,77 +50,32 @@ class TeamObserver
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
         if (config('laravel-crm.teams') && HostTeams::isTeam($team)) {
-            // All of the roles or none. laravelcrm:update takes permissions that
-            // are missing from a team's role for ones an admin removed.
-            DB::transaction(fn () => $this->copyRolesToTeam($team));
+            DB::transaction(fn () => $this->makeCreatorOwner($team));
 
             static::seedCrmDataForTeam($team->getKey(), isNew: true);
         }
     }
 
     /**
-     * Give a new team its own copy of the global CRM roles, and make whoever
-     * created it the Owner.
+     * Make whoever created a team its Owner. The team needs no roles of its own:
+     * it uses the shared ones until it customises them.
      *
-     * The host's own hooks have run by now, and may have given the team roles
-     * already.
+     * The host's own hooks have run by now, and may have given the team an Owner
+     * role already. That one is used then, and gets what the shared one holds.
      */
-    protected function copyRolesToTeam(Model $team): void
+    protected function makeCreatorOwner(Model $team): void
     {
-        $tableNames = config('permission.table_names');
-
         // Spatie's own teams are off, or the CRM's column is still to be added.
-        if (! CrmSchema::hasColumns($tableNames['roles'], ['team_id', 'crm_role'])) {
+        if (! SharedRoles::enabled()) {
             return;
         }
 
-        $registrar = app(PermissionRegistrar::class);
-
-        foreach (DB::table($tableNames['roles'])
-            ->where('crm_role', 1)
-            ->whereNull('team_id')
-            ->get() as $role) {
-            // The table's unique key, as in LaravelCrmPermissions::copyRoleToTeam().
-            $key = ['team_id' => $team->getKey(), 'name' => $role->name, 'guard_name' => $role->guard_name];
-            $teamRole = DB::table($tableNames['roles'])->where($key)->first();
-
-            // A role of the host's own that happens to share the name.
-            if ($teamRole && ! $teamRole->crm_role) {
-                continue;
-            }
-
-            $teamRoleId = $teamRole->id ?? DB::table($tableNames['roles'])->insertGetId($key + [
-                'description' => $role->description,
-                'crm_role' => $role->crm_role,
-                'created_at' => Carbon::now(),
-                'updated_at' => Carbon::now(),
-            ]);
-
-            // CRM permissions only. Up to 2.7.9 every update gave the global
-            // Owner and Admin roles the host's own permissions as well, and the
-            // team's creator is about to be its Owner.
-            $permissions = DB::table($tableNames['permissions'])
-                ->join($tableNames['role_has_permissions'], $tableNames['permissions'].'.id', '=', $tableNames['role_has_permissions'].'.'.$registrar->pivotPermission)
-                ->where($tableNames['role_has_permissions'].'.'.$registrar->pivotRole, $role->id)
-                ->where($tableNames['permissions'].'.crm_permission', 1)
-                ->pluck($tableNames['permissions'].'.id');
-
-            foreach ($permissions as $permissionId) {
-                DB::table($tableNames['role_has_permissions'])->updateOrInsert([
-                    $registrar->pivotPermission => $permissionId,
-                    $registrar->pivotRole => $teamRoleId,
-                ]);
-            }
-        }
+        SharedRoles::bringUpToDate($team->getKey());
 
         // No user when a console command or a queued job creates the team.
-        if (($user = auth()->user()) && $role = Role::where([
-            'name' => 'Owner',
-            'team_id' => $team->getKey(),
-            'crm_role' => 1,
-        ])->first()) {
-            DB::table($tableNames['model_has_roles'])->insertOrIgnore([
-                $registrar->pivotRole => $role->id,
+        if (($user = auth()->user()) && $role = Role::resolveForTeam('Owner', $team->getKey())) {
+            DB::table(config('permission.table_names.model_has_roles'))->insertOrIgnore([
+                app(PermissionRegistrar::class)->pivotRole => $role->getKey(),
                 'model_type' => $user->getMorphClass(),
                 config('permission.column_names.model_morph_key') ?: 'model_id' => $user->id,
                 'team_id' => $team->getKey(),

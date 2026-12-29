@@ -23,6 +23,7 @@ use VentureDrake\LaravelCrm\Support\CrmMigrations;
 use VentureDrake\LaravelCrm\Support\CrmPermissions;
 use VentureDrake\LaravelCrm\Support\CrmSchema;
 use VentureDrake\LaravelCrm\Support\HostTeams;
+use VentureDrake\LaravelCrm\Support\SharedRoles;
 
 /**
  * The half of the update that touches the database.
@@ -121,6 +122,18 @@ class LaravelCrmUpdate extends Command
             return self::FAILURE;
         }
 
+        // Before anything is written. Whoever has this many copies may not have
+        // the memory for what follows, and an update that dies halfway through
+        // the seeding is worse than one that has not started.
+        $mergeable = SharedRoles::countMergeable();
+
+        if ($mergeable > SharedRoles::MAX_MERGEABLE) {
+            $this->error("Your teams have {$mergeable} copies of the default CRM roles that are the same as the shared ones. Spatie loads all of them on every cache rebuild, which can take more memory than PHP has.");
+            $this->error('Back up your database, see what would change with "php artisan laravelcrm:consolidate-roles", and merge them with "php artisan laravelcrm:consolidate-roles --force". Then run "php artisan laravelcrm:update" again. Laravel CRM has NOT been updated.');
+
+            return self::FAILURE;
+        }
+
         $this->info('Publishing migrations...');
 
         // The published stub set is frozen — nothing new is ever added to it
@@ -207,7 +220,7 @@ class LaravelCrmUpdate extends Command
         $this->seedLookupData();
 
         if (config('laravel-crm.teams')) {
-            $this->copyPermissionsToTeams(array_diff($this->crmPermissionIds(), $grantedPermissions));
+            $this->updateTeamCopies(array_diff($this->crmPermissionIds(), $grantedPermissions));
         }
 
         // The db_update_* markers below are written with setInstallWide rather
@@ -487,6 +500,8 @@ class LaravelCrmUpdate extends Command
             config('laravel-crm.version')
         );
 
+        $this->reportRoles();
+
         $this->info('Laravel CRM is now updated.');
 
         return self::SUCCESS;
@@ -510,20 +525,17 @@ class LaravelCrmUpdate extends Command
     }
 
     /**
-     * Hand the permissions this run granted for the first time on to the teams'
-     * own roles.
+     * Hand the permissions this run granted for the first time on to the copies
+     * of the default roles that earlier releases gave to every team.
      *
-     * Not fatal. A team is copied as a whole or not at all, so a team that this
+     * Not fatal. A team is done as a whole or not at all, so a team that this
      * run does not reach is recognised by its Owner role and completed by the
-     * next one, without giving the other teams anything back. See
-     * LaravelCrmPermissions::neverReceived().
+     * next one. See SharedRoles::bringUpToDate().
      *
-     * @param  array<int, int>  $created  ids no global CRM role held before this run
+     * @param  array<int, int>  $created  ids no shared CRM role held before this run
      */
-    protected function copyPermissionsToTeams(array $created): void
+    protected function updateTeamCopies(array $created): void
     {
-        $this->info('Copying new permissions to the teams\' roles...');
-
         try {
             $delivered = $this->call('laravelcrm:permissions', ['--created' => implode(',', $created)]) === self::SUCCESS;
         } catch (\Throwable $e) {
@@ -533,6 +545,28 @@ class LaravelCrmUpdate extends Command
 
         if (! $delivered) {
             $this->warn('laravelcrm:permissions did not finish, so some teams may be missing new permissions. The next laravelcrm:update tries again.');
+        }
+    }
+
+    /**
+     * What is left for laravelcrm:consolidate-roles to do.
+     */
+    protected function reportRoles(): void
+    {
+        if (! SharedRoles::enabled()) {
+            return;
+        }
+
+        if ($mergeable = SharedRoles::countMergeable()) {
+            $this->line("Your teams have {$mergeable} copies of the default CRM roles that are the same as the shared ones. \"php artisan laravelcrm:consolidate-roles\" shows them, and merges them with --force.");
+        }
+
+        foreach (SharedRoles::applicationPermissions() as $role => $permissions) {
+            $this->warn("The shared role {$role} holds permissions of your application, so its users have them in every team: ".implode(', ', $permissions).'.');
+        }
+
+        if (isset($role)) {
+            $this->warn('If that is not what you want, "php artisan laravelcrm:consolidate-roles --force --remove-app-permissions" removes them.');
         }
     }
 

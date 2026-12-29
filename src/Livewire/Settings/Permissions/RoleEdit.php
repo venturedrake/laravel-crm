@@ -3,11 +3,11 @@
 namespace VentureDrake\LaravelCrm\Livewire\Settings\Permissions;
 
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Illuminate\Validation\ValidationException;
 use Livewire\Component;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\PermissionRegistrar;
 use VentureDrake\LaravelCrm\Livewire\Settings\Permissions\Traits\HasRoleCommon;
 use VentureDrake\LaravelCrm\Models\Role;
+use VentureDrake\LaravelCrm\Services\RoleService;
 
 class RoleEdit extends Component
 {
@@ -29,34 +29,28 @@ class RoleEdit extends Component
 
         $this->validate();
 
-        if (! in_array($this->role->name, ['Owner', 'Admin']) && $this->role->users->count() < 1) {
-            $permissionsArray = [];
-            foreach ($this->permissions as $permission) {
-                $permissionsArray[] = Permission::where('id', $permission)->first()->name;
+        try {
+            $role = app(RoleService::class)->update($this->role, $this->roleData());
+        } catch (ValidationException $e) {
+            if (isset($e->errors()['role'])) {
+                $this->error($e->getMessage());
+
+                return;
             }
 
-            app()[PermissionRegistrar::class]->forgetCachedPermissions();
-
-            $this->role->update([
-                'name' => $this->name,
-                'description' => $this->description,
-            ]);
-
-            $this->role->syncPermissions($permissionsArray);
-
-            $this->success(
-                ucfirst(trans('laravel-crm::lang.role_updated')),
-                redirectTo: route('laravel-crm.roles.show', $this->role)
-            );
-        } else {
-            $this->error(
-                ucfirst(trans('laravel-crm::lang.role_cant_be_updated'))
-            );
+            throw $e;
         }
+
+        $this->success(
+            ucfirst(trans('laravel-crm::lang.role_updated')),
+            redirectTo: route('laravel-crm.roles.show', $role)
+        );
     }
 
     public function render()
     {
-        return view('laravel-crm::livewire.settings.permissions.role-edit');
+        return view('laravel-crm::livewire.settings.permissions.role-edit', [
+            'permissionOptions' => $this->permissionOptions($this->role),
+        ]);
     }
 }

@@ -30,7 +30,7 @@ class RolePolicy
      */
     public function view(User $user, Role $role)
     {
-        if ($user->hasPermissionTo('view crm roles')) {
+        if ($user->hasPermissionTo('view crm roles') && $this->usedByTeam($user, $role)) {
             return true;
         }
     }
@@ -55,7 +55,7 @@ class RolePolicy
      */
     public function update(User $user, Role $role)
     {
-        if ($user->hasPermissionTo('edit crm roles')) {
+        if ($user->hasPermissionTo('edit crm roles') && $this->usedByTeam($user, $role) && (! config('laravel-crm.teams') || $role->isEditable())) {
             return true;
         }
     }
@@ -68,7 +68,7 @@ class RolePolicy
      */
     public function delete(User $user, Role $role)
     {
-        if ($user->hasPermissionTo('delete crm roles')) {
+        if ($user->hasPermissionTo('delete crm roles') && $this->usedByTeam($user, $role) && (! config('laravel-crm.teams') || $role->isDeletable())) {
             return true;
         }
     }
@@ -81,7 +81,7 @@ class RolePolicy
      */
     public function restore(User $user, Role $role)
     {
-        if ($user->hasPermissionTo('delete crm roles')) {
+        if ($user->hasPermissionTo('delete crm roles') && $this->usedByTeam($user, $role)) {
             return true;
         }
     }
@@ -95,5 +95,14 @@ class RolePolicy
     public function forceDelete(User $user, Role $role)
     {
         return false;
+    }
+
+    /**
+     * With teams on, whether the role is one of the user's current team: its
+     * own, or a shared one it has not customised.
+     */
+    protected function usedByTeam(User $user, Role $role): bool
+    {
+        return ! config('laravel-crm.teams') || $role->isUsedByTeam($user->currentTeam?->id);
     }
 }

@@ -28,6 +28,7 @@ use VentureDrake\LaravelCrm\Console\Commands\IssueApiToken;
 use VentureDrake\LaravelCrm\Console\LaravelCrmAddressTypes;
 use VentureDrake\LaravelCrm\Console\LaravelCrmAddUser;
 use VentureDrake\LaravelCrm\Console\LaravelCrmArchive;
+use VentureDrake\LaravelCrm\Console\LaravelCrmConsolidateRoles;
 use VentureDrake\LaravelCrm\Console\LaravelCrmContactTypes;
 use VentureDrake\LaravelCrm\Console\LaravelCrmDecrypt;
 use VentureDrake\LaravelCrm\Console\LaravelCrmEmailCampaignsDispatch;
@@ -923,6 +924,7 @@ class LaravelCrmServiceProvider extends ServiceProvider
                 LaravelCrmUpdate::class,
                 LaravelCrmUpgrade::class,
                 LaravelCrmPermissions::class,
+                LaravelCrmConsolidateRoles::class,
                 LaravelCrmLabels::class,
                 LaravelCrmLeadSources::class,
                 LaravelCrmAddressTypes::class,

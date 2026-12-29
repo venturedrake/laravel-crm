@@ -66,7 +66,11 @@ class UserIndex extends Component
     #[Computed]
     public function roles(): Collection
     {
-        return Role::crm()->select('id', 'name')->orderBy('name')->get();
+        return Role::crm()
+            ->when(config('laravel-crm.teams'), fn ($query) => $query->visibleToTeam(auth()->user()?->currentTeam?->id))
+            ->select('id', 'name')
+            ->orderBy('name')
+            ->get();
     }
 
     public function headers()

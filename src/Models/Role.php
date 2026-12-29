@@ -2,10 +2,122 @@
 
 namespace VentureDrake\LaravelCrm\Models;
 
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Spatie\Permission\Models\Role as SpatieRole;
+use Spatie\Permission\PermissionRegistrar;
+use VentureDrake\LaravelCrm\Support\SharedRoles;
 
+/**
+ * With teams on, the default roles are shared: one row each, with no team_id.
+ * A team has a copy only of a role it has customised, and that copy is used
+ * instead of the shared role. Look a role up by name with resolveForTeam(), and
+ * list a team's roles with visibleToTeam().
+ */
 class Role extends SpatieRole
 {
+    /**
+     * The CRM role a name stands for in a team: its own, or else the shared one.
+     *
+     * Null when the CRM has teams and Spatie does not. An assignment has no team
+     * then, so the role would count in every team.
+     */
+    public static function resolveForTeam(string $name, int|string|null $teamId, ?string $guard = null): ?static
+    {
+        $teams = config('laravel-crm.teams');
+
+        if ($teams && ! SharedRoles::enabled()) {
+            return null;
+        }
+
+        return static::crm()
+            ->where('name', $name)
+            ->when($guard !== null, fn ($query) => $query->where('guard_name', $guard))
+            ->when(config('permission.teams'), fn ($query) => $query->where(fn ($query) => $query
+                ->whereNull('team_id')
+                ->when($teams && $teamId !== null, fn ($query) => $query->orWhere('team_id', $teamId))))
+            ->orderBy('id')
+            ->get()
+            // MySQL also matches "owner", which no Owner check does.
+            ->filter(fn (self $role) => $role->name === $name)
+            ->sortBy(fn (self $role) => $role->team_id === null)
+            ->first();
+    }
+
+    /**
+     * Whether this is a default role that all teams use.
+     */
+    public function isShared(): bool
+    {
+        return config('laravel-crm.teams') && $this->crm_role && $this->team_id === null;
+    }
+
+    /**
+     * The shared role that this team's role is a customised copy of.
+     */
+    public function sharedVersion(): ?static
+    {
+        return config('laravel-crm.teams') && $this->team_id !== null
+            ? static::resolveForTeam($this->name, null, $this->guard_name)
+            : null;
+    }
+
+    public function isCustomised(): bool
+    {
+        return $this->sharedVersion() !== null;
+    }
+
+    /**
+     * Whether a team uses this role: it is the team's own, or a shared one that
+     * the team has no copy of. Never without a team.
+     */
+    public function isUsedByTeam(int|string|null $teamId): bool
+    {
+        if ($teamId === null || ! $this->crm_role) {
+            return false;
+        }
+
+        return $this->team_id === null
+            ? static::crm()->visibleToTeam($teamId)->whereKey($this->getKey())->exists()
+            : (string) $this->team_id === (string) $teamId;
+    }
+
+    /**
+     * Whether the CRM lets anyone change this role. With teams on, that is every
+     * role but Owner: a change to a shared role is made to a copy of the team's.
+     */
+    public function isEditable(): bool
+    {
+        return ! in_array($this->name, config('laravel-crm.teams') ? ['Owner'] : ['Owner', 'Admin'], true);
+    }
+
+    /**
+     * Whether the CRM lets anyone delete this role. With teams on a shared role
+     * belongs to every team, and deleting a team's copy of one is a reset.
+     */
+    public function isDeletable(): bool
+    {
+        return $this->isEditable() && ! $this->isShared();
+    }
+
+    /**
+     * The users who hold this role, and with teams on only those of its team, or
+     * of the current team for a shared role. Spatie returns every team's.
+     *
+     * Spatie turns its teams off while it deletes a role, so that still detaches
+     * all of them.
+     */
+    public function users(): BelongsToMany
+    {
+        $users = parent::users();
+        $registrar = app(PermissionRegistrar::class);
+
+        if (config('laravel-crm.teams') && $registrar->teams) {
+            $users->wherePivot($registrar->teamsKey, $this->team_id ?? $registrar->getPermissionsTeamId());
+        }
+
+        return $users;
+    }
+
     public function scopeCrm($query)
     {
         return $query->where('crm_role', 1);
@@ -17,13 +129,27 @@ class Role extends SpatieRole
     }
 
     /**
+     * The roles a team uses: its own, and the shared ones it has no copy of.
+     */
+    public function scopeVisibleToTeam($query, int|string|null $teamId)
+    {
+        $roles = $this->getTable();
+
+        return $query->where(fn ($query) => $query
+            ->when($teamId !== null, fn ($query) => $query->where($roles.'.team_id', $teamId))
+            ->orWhere(fn ($query) => $query
+                ->whereNull($roles.'.team_id')
+                ->when($teamId !== null, fn ($query) => $query->whereNotExists(fn ($query) => $query
+                    ->selectRaw('1')
+                    ->from($roles.' as own_roles')
+                    ->where('own_roles.team_id', $teamId)
+                    ->where('own_roles.crm_role', 1)
+                    ->whereColumn('own_roles.name', $roles.'.name')
+                    ->whereColumn('own_roles.guard_name', $roles.'.guard_name')))));
+    }
+
+    /**
      * CRM roles the current caller is allowed to hand out.
-     *
-     * The `whereNull('team_id')` branch is load-bearing: the seeded
-     * Owner/Admin/Manager/Employee roles are written with `team_id => null`
-     * even when teams are enabled (see LaravelCrmTablesSeeder), so a plain
-     * `where('team_id', $currentTeamId)` match would return an empty set and
-     * silently skip role assignment on every create/edit.
      *
      * Deliberately NOT `crmNotOwner()` -- excluding Owner here would break
      * legitimate ownership transfer. Use assignableBy() for anything driven by
@@ -31,14 +157,10 @@ class Role extends SpatieRole
      */
     public function scopeAssignable($query)
     {
-        return $query->crm()->when(config('laravel-crm.teams'), function ($query) {
-            $currentTeamId = auth()->user()?->currentTeam?->id;
-
-            $query->where(function ($query) use ($currentTeamId) {
-                $query->whereNull('team_id')
-                    ->orWhere('team_id', $currentTeamId);
-            });
-        });
+        return $query->crm()->when(
+            config('laravel-crm.teams'),
+            fn ($query) => $query->visibleToTeam(auth()->user()?->currentTeam?->id)
+        );
     }
 
     /**

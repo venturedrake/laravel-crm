@@ -2,6 +2,7 @@
 
 namespace VentureDrake\LaravelCrm\Tests;
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Artisan;
@@ -10,7 +11,9 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
 use Spatie\Permission\PermissionRegistrar;
 use VentureDrake\LaravelCrm\LaravelCrmServiceProvider;
+use VentureDrake\LaravelCrm\Models\Role;
 use VentureDrake\LaravelCrm\Tests\Stubs\HostTeam;
+use VentureDrake\LaravelCrm\Tests\Stubs\UserWithSpatieRoles;
 
 /**
  * Runs laravelcrm:update for real: the real migrations, seeders and backfills
@@ -107,6 +110,76 @@ abstract class UpdateTestCase extends ScratchDatabasePathTestCase
     public function createTeam(string $name): int
     {
         return DB::table('teams')->insertGetId(['name' => $name]);
+    }
+
+    /**
+     * Give a team what releases up to 2.7.9 gave every team: a copy of the
+     * shared roles, with their CRM permissions.
+     *
+     * @return array<string, int> role ids by name
+     */
+    public function copyRolesToTeam(int $teamId, array $names = ['Owner', 'Admin', 'Manager', 'Employee']): array
+    {
+        [$roleKey, $permissionKey] = [app(PermissionRegistrar::class)->pivotRole, app(PermissionRegistrar::class)->pivotPermission];
+        $ids = [];
+
+        foreach ($names as $name) {
+            $shared = DB::table('roles')->where('name', $name)->whereNull('team_id')->first();
+            $ids[$name] = DB::table('roles')->insertGetId([
+                'name' => $name, 'guard_name' => $shared->guard_name, 'crm_role' => 1, 'team_id' => $teamId,
+            ]);
+
+            DB::table('role_has_permissions')->insertUsing([$permissionKey, $roleKey], DB::table('role_has_permissions')
+                ->where($roleKey, $shared->id)
+                ->whereIn($permissionKey, DB::table('permissions')->where('crm_permission', 1)->select('id'))
+                ->select($permissionKey)
+                ->selectRaw((string) $ids[$name]));
+        }
+
+        return $ids;
+    }
+
+    /** A user with CRM access, whose current team is this one. */
+    public function createMember(int $teamId, ?string $role = null, string $name = 'Ann'): UserWithSpatieRoles
+    {
+        $user = UserWithSpatieRoles::forceCreate([
+            'name' => $name,
+            'email' => strtolower($name).uniqid().'@example.com',
+            'password' => 'secret',
+            'crm_access' => 1,
+            'current_team_id' => $teamId,
+        ]);
+
+        if ($role) {
+            $this->assignRoleId($user, Role::resolveForTeam($role, $teamId)->id, $teamId);
+        }
+
+        return $user;
+    }
+
+    public function assignRoleId(Model $user, int $roleId, int $teamId): void
+    {
+        DB::table('model_has_roles')->insert([
+            'role_id' => $roleId, 'model_type' => $user->getMorphClass(), 'model_id' => $user->id, 'team_id' => $teamId,
+        ]);
+    }
+
+    /** Sign in the way a new request would. */
+    public function actingInTeam(Model $user): Model
+    {
+        $user = $user::find($user->id);
+
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        app(PermissionRegistrar::class)->setPermissionsTeamId($user->current_team_id);
+        $this->actingAs($user);
+
+        return $user;
+    }
+
+    /** @return list<int|null> the roles a user is assigned in a team, straight from the table */
+    public function assignedRoles(Model $user, int $teamId): array
+    {
+        return DB::table('model_has_roles')->where(['model_id' => $user->id, 'team_id' => $teamId])->orderBy('role_id')->pluck('role_id')->all();
     }
 
     /**

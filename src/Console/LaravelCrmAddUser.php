@@ -4,7 +4,9 @@ namespace VentureDrake\LaravelCrm\Console;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Hash;
+use Spatie\Permission\PermissionRegistrar;
 use VentureDrake\LaravelCrm\Models\Role;
+use VentureDrake\LaravelCrm\Support\SharedRoles;
 
 class LaravelCrmAddUser extends Command
 {
@@ -41,10 +43,14 @@ class LaravelCrmAddUser extends Command
             return 1;
         }
 
-        $roles = Role::where('crm_role', 1)->pluck('name')->toArray();
+        if (! Role::where('crm_role', 1)->exists()) {
+            $this->error('No CRM roles found. Please run php artisan laravelcrm:update first.');
 
-        if (empty($roles)) {
-            $this->error('No CRM roles found. Please run php artisan laravelcrm:permissions first.');
+            return 1;
+        }
+
+        if (config('laravel-crm.teams') && ! SharedRoles::enabled()) {
+            $this->error('The CRM has teams on, but Spatie\'s teams are off (permission.teams) or your roles table has no team_id column. A role given now would count in every team.');
 
             return 1;
         }
@@ -55,6 +61,10 @@ class LaravelCrmAddUser extends Command
 
         if ($user) {
             $this->info("User found: {$user->name} ({$user->email})");
+
+            if (config('laravel-crm.teams') && ! $this->teamId($user)) {
+                return $this->noTeam($user);
+            }
 
             if (! $this->confirm('Grant this user CRM access?', true)) {
                 $this->info('Aborted. No changes were made.');
@@ -88,13 +98,33 @@ class LaravelCrmAddUser extends Command
             $this->info("User created: {$user->name} ({$user->email})");
         }
 
+        // A role counts in one team only. The one the user works in, because
+        // that is the team whose records the CRM shows them.
+        $teamId = null;
+
+        if (config('laravel-crm.teams')) {
+            if (! $teamId = $this->teamId($user)) {
+                return $this->noTeam($user);
+            }
+
+            app(PermissionRegistrar::class)->setPermissionsTeamId($teamId);
+            $user->unsetRelation('roles');
+        }
+
+        $roles = Role::crm()
+            ->when(config('laravel-crm.teams'), fn ($query) => $query->visibleToTeam($teamId))
+            ->pluck('name')
+            ->unique()
+            ->values()
+            ->all();
+
         $selectedRole = $this->choice('Assign a CRM role', $roles, array_search('Employee', $roles) ?: 0);
 
         if ($existingCrmRole = $user->roles()->where('crm_role', 1)->first()) {
             $user->removeRole($existingCrmRole);
         }
 
-        if ($role = Role::where('name', $selectedRole)->where('crm_role', 1)->first()) {
+        if ($role = Role::resolveForTeam($selectedRole, $teamId)) {
             $user->assignRole($role);
             $this->info("Role '{$selectedRole}' assigned.");
         }
@@ -102,5 +132,22 @@ class LaravelCrmAddUser extends Command
         $this->info('✅ Done! The user now has CRM access.');
 
         return 0;
+    }
+
+    /**
+     * The team the user works in. Read afresh: the host may give a new user a
+     * team of their own.
+     */
+    protected function teamId(object $user): int|string|null
+    {
+        return $user->fresh()?->currentTeam?->id;
+    }
+
+    protected function noTeam(object $user): int
+    {
+        $this->error("{$user->email} has no current team, so no role was assigned. Teams are on, and a role counts in one team only.");
+        $this->error('Add the user to a team in your application, then run this command again.');
+
+        return 1;
     }
 }

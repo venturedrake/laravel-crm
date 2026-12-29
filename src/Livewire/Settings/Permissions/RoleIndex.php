@@ -4,12 +4,13 @@ namespace VentureDrake\LaravelCrm\Livewire\Settings\Permissions;
 
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Validation\ValidationException;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Mary\Traits\Toast;
-use Spatie\Permission\Models\Permission;
 use VentureDrake\LaravelCrm\Livewire\Traits\SortsTable;
 use VentureDrake\LaravelCrm\Models\Role;
+use VentureDrake\LaravelCrm\Services\RoleService;
 use VentureDrake\LaravelCrm\Traits\ClearsProperties;
 use VentureDrake\LaravelCrm\Traits\ResetsPaginationWhenPropsChanges;
 
@@ -36,8 +37,8 @@ class RoleIndex extends Component
         return [
             ['key' => 'name', 'label' => ucfirst(__('laravel-crm::lang.name'))],
             ['key' => 'users', 'label' => ucfirst(__('laravel-crm::lang.users')), 'format' => fn ($row, $field) => count($field), 'sortable' => false],
-            ['key' => 'created_at', 'label' => ucfirst(__('laravel-crm::lang.created')), 'format' => fn ($row, $field) => $field->format($this->dateFormat)],
-            ['key' => 'updated_at', 'label' => ucfirst(__('laravel-crm::lang.updated')), 'format' => fn ($row, $field) => $field->format($this->dateFormat)],
+            ['key' => 'created_at', 'label' => ucfirst(__('laravel-crm::lang.created')), 'format' => fn ($row, $field) => $field?->format($this->dateFormat)],
+            ['key' => 'updated_at', 'label' => ucfirst(__('laravel-crm::lang.updated')), 'format' => fn ($row, $field) => $field?->format($this->dateFormat)],
         ];
     }
 
@@ -45,7 +46,7 @@ class RoleIndex extends Component
     {
         return Role::crm()
             ->when(config('laravel-crm.teams'), function ($query) {
-                return $query->where('team_id', auth()->user()->currentTeam->id);
+                return $query->visibleToTeam(auth()->user()->currentTeam?->id);
             })->orderBy(...$this->tableSort())
             ->paginate(25);
     }
@@ -55,17 +56,17 @@ class RoleIndex extends Component
         if ($role = Role::find($id)) {
             $this->authorize('delete', $role);
 
-            if (! in_array($role->name, ['Owner', 'Admin']) && $role->users->count() < 1) {
-                foreach (Permission::all() as $permission) {
-                    $permission->removeRole($role);
-                }
+            $isReset = $role->isCustomised();
 
-                $role->delete();
+            try {
+                app(RoleService::class)->delete($role);
+            } catch (ValidationException $e) {
+                $this->error($e->getMessage());
 
-                $this->success(ucfirst(trans('laravel-crm::lang.role_deleted')));
-            } else {
-                $this->error(ucfirst(trans('laravel-crm::lang.role_cant_be_deleted')));
+                return;
             }
+
+            $this->success(ucfirst(trans('laravel-crm::lang.'.($isReset ? 'role_reset' : 'role_deleted'))));
         }
     }
 

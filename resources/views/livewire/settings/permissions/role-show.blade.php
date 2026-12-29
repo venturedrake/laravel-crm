@@ -3,15 +3,18 @@
         <x-slot:actions>
             <x-mary-button label="{{ ucfirst(__('laravel-crm::lang.back_to_roles')) }}" link="{{ url(route('laravel-crm.roles.index')) }}" icon="fas.angle-double-left" class="btn-sm btn-outline" responsive /> |
             @can('edit crm roles')
-                @if(in_array($role->name, ['Owner','Admin']))
-                    <x-mary-button icon="o-pencil-square" class="btn-sm btn-square btn-outline" disabled />
-                @else
+                @if($role->isEditable())
                     <x-mary-button icon="o-pencil-square" link="{{ url(route('laravel-crm.roles.edit', $role)) }}" class="btn-sm btn-square btn-outline" />
+                @else
+                    <x-mary-button icon="o-pencil-square" class="btn-sm btn-square btn-outline" disabled />
                 @endif
             @endcan
             @can('delete crm roles')
-                @if(in_array($role->name, ['Owner','Admin']))
+                @if(! $role->isDeletable())
                     <x-mary-button icon="o-trash" class="btn-sm btn-square btn-error" disabled />
+                @elseif($role->isCustomised())
+                    <x-mary-button onclick="modalResetRole{{ $role->id }}.showModal()" icon="o-arrow-uturn-left" tooltip-left="{{ ucfirst(__('laravel-crm::lang.reset_role')) }}" class="btn-sm btn-square btn-error text-white" spinner />
+                    @include('laravel-crm::livewire.settings.permissions.role-reset')
                 @else
                     <x-mary-button onclick="modalDeleteRole{{ $role->id }}.showModal()" icon="o-trash" class="btn-sm btn-square btn-error text-white" spinner />
                     <x-crm-delete-confirm model="role" id="{{ $role->id }}"  />
@@ -29,6 +32,12 @@
                            {{ $role->description }}
                         </span>
                     </div>
+                    @if($role->isShared())
+                        <div>
+                            <span class="badge badge-sm badge-neutral">{{ ucfirst(__('laravel-crm::lang.default_role')) }}</span>
+                            {{ ucfirst(__('laravel-crm::lang.default_role_hint')) }}
+                        </div>
+                    @endif
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.CRM_Role')) }}</strong>
                         <span>

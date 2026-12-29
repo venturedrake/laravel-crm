@@ -4,14 +4,16 @@ namespace VentureDrake\LaravelCrm\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\PermissionRegistrar;
+use Illuminate\Validation\ValidationException;
 use VentureDrake\LaravelCrm\Http\Requests\StoreRoleRequest;
 use VentureDrake\LaravelCrm\Http\Requests\UpdateRoleRequest;
 use VentureDrake\LaravelCrm\Models\Role;
+use VentureDrake\LaravelCrm\Services\RoleService;
 
 class RoleController extends Controller
 {
+    public function __construct(protected RoleService $roles) {}
+
     /**
      * Display a listing of the resource.
      *
@@ -30,7 +32,7 @@ class RoleController extends Controller
     public function create()
     {
         return view('laravel-crm::settings.permissions.role-create', [
-            'permissions' => \VentureDrake\LaravelCrm\Models\Permission::all(),
+            'permissions' => $this->roles->permissionOptions(),
         ]);
     }
 
@@ -42,29 +44,7 @@ class RoleController extends Controller
      */
     public function store(StoreRoleRequest $request)
     {
-        $permissionsArray = [];
-        foreach ($request->permission as $permissionKey => $permissionValue) {
-            $permissionsArray[] = Permission::where('id', $permissionKey)->first()->name;
-        }
-
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
-
-        if (config('laravel-crm.teams')) {
-            $role = Role::create([
-                'name' => $request->name,
-                'description' => $request->description,
-                'crm_role' => 1,
-                'team_id' => auth()->user()->currentTeam->id,
-            ]);
-        } else {
-            $role = Role::create([
-                'name' => $request->name,
-                'description' => $request->description,
-                'crm_role' => 1,
-            ]);
-        }
-
-        $role->syncPermissions($permissionsArray);
+        $this->roles->create($this->data($request));
 
         flash()->success(ucfirst(trans('laravel-crm::lang.role_stored')));
 
@@ -94,7 +74,7 @@ class RoleController extends Controller
     {
         return view('laravel-crm::settings.permissions.role-edit', [
             'role' => $role,
-            'permissions' => \VentureDrake\LaravelCrm\Models\Permission::all(),
+            'permissions' => $this->roles->permissionOptions($role),
         ]);
     }
 
@@ -107,21 +87,11 @@ class RoleController extends Controller
      */
     public function update(UpdateRoleRequest $request, Role $role)
     {
-        if (! in_array($role->name, ['Owner', 'Admin']) && $role->users->count() < 1) {
-            $permissionsArray = [];
-            foreach ($request->permission as $permissionKey => $permissionValue) {
-                $permissionsArray[] = Permission::where('id', $permissionKey)->first()->name;
-            }
-
-            app()[PermissionRegistrar::class]->forgetCachedPermissions();
-            $role->update([
-                'name' => $request->name,
-                'description' => $request->description,
-            ]);
-            $role->syncPermissions($permissionsArray);
+        try {
+            $role = $this->roles->update($role, $this->data($request));
             flash()->success(ucfirst(trans('laravel-crm::lang.role_updated')));
-        } else {
-            flash()->error(ucfirst(trans('laravel-crm::lang.role_cant_be_updated')));
+        } catch (ValidationException $e) {
+            flash()->error($e->getMessage());
         }
 
         return redirect(route('laravel-crm.roles.show', $role));
@@ -135,18 +105,27 @@ class RoleController extends Controller
      */
     public function destroy(Role $role)
     {
-        if (! in_array($role->name, ['Owner', 'Admin']) && $role->users->count() < 1) {
-            foreach (Permission::all() as $permission) {
-                $permission->removeRole($role);
-            }
+        $isReset = $role->isCustomised();
 
-            $role->delete();
-
-            flash()->success(ucfirst(trans('laravel-crm::lang.role_deleted')));
-        } else {
-            flash()->error(ucfirst(trans('laravel-crm::lang.role_cant_be_deleted')));
+        try {
+            $this->roles->delete($role);
+            flash()->success(ucfirst(trans('laravel-crm::lang.'.($isReset ? 'role_reset' : 'role_deleted'))));
+        } catch (ValidationException $e) {
+            flash()->error($e->getMessage());
         }
 
         return redirect(route('laravel-crm.roles.index'));
+    }
+
+    /**
+     * The form posts the permissions as `permission[id] => on`.
+     */
+    protected function data(Request $request): array
+    {
+        return [
+            'name' => $request->name,
+            'description' => $request->description,
+            'permissions' => array_keys((array) $request->permission),
+        ];
     }
 }

@@ -1,10 +1,10 @@
 <?php
 
-use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Spatie\Permission\PermissionRegistrar;
 use VentureDrake\LaravelCrm\LaravelCrmServiceProvider;
 use VentureDrake\LaravelCrm\Models\Lead;
+use VentureDrake\LaravelCrm\Models\Role;
 use VentureDrake\LaravelCrm\Tests\Stubs\HostTeam;
 use VentureDrake\LaravelCrm\Tests\Stubs\UserWithSpatieRoles;
 
@@ -25,14 +25,7 @@ beforeEach(function () {
     $this->own = HostTeam::create(['name' => 'Her own', 'user_id' => $this->user->id])->id;
     $this->other = HostTeam::create(['name' => 'Her employer'])->id;
 
-    $this->giveRole = function (string $role, int $team) {
-        DB::table('model_has_roles')->insert([
-            'role_id' => DB::table('roles')->where(['name' => $role, 'team_id' => $team])->value('id'),
-            'model_type' => $this->user->getMorphClass(),
-            'model_id' => $this->user->id,
-            'team_id' => $team,
-        ]);
-    };
+    $this->giveRole = fn (string $role, int $team) => $this->assignRoleId($this->user, Role::resolveForTeam($role, $team)->id, $team);
     ($this->giveRole)('Owner', $this->own);
 
     $this->mine = Lead::create(['title' => 'Mine', 'team_id' => $this->own]);
@@ -59,12 +52,15 @@ test('the owner of one team has no rights in another team they have no role in',
     expect(Lead::allTeams()->count())->toBe(2);
 });
 
-test('a role in the other team counts there, and only there', function () {
+test('a role in the other team counts there, and only there', function (bool $ownCopy) {
+    if ($ownCopy) {
+        $this->copyRolesToTeam($this->other, ['Employee']);
+        $this->revokeFromRole('Employee', 'delete crm leads', $this->other);
+    } else {
+        $this->revokeFromRole('Employee', 'delete crm leads');
+    }
+
     ($this->giveRole)('Employee', $this->other);
-    DB::table('role_has_permissions')
-        ->where('role_id', DB::table('roles')->where(['name' => 'Employee', 'team_id' => $this->other])->value('id'))
-        ->whereIn('permission_id', DB::table('permissions')->where('name', 'delete crm leads')->pluck('id'))
-        ->delete();
 
     ($this->api)('GET', 'leads/'.$this->theirs->external_id, $this->own, $this->other)->assertOk();
     ($this->api)('DELETE', 'leads/'.$this->theirs->external_id, $this->own, $this->other)->assertForbidden();
@@ -76,4 +72,4 @@ test('a role in the other team counts there, and only there', function () {
     expect(Lead::allTeams()->count())->toBe(2);
 
     ($this->api)('DELETE', 'leads/'.$this->mine->external_id, $this->other, $this->own)->assertNoContent();
-});
+})->with(['shared' => false, 'customised by that team' => true]);

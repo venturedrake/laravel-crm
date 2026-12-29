@@ -33,6 +33,10 @@ use VentureDrake\LaravelCrm\Tests\Stubs\UserWithMemberships;
 /**
  * laravelcrm:update on a teams install keeps each team's own changes to its
  * roles, and finds the host's Team model wherever it is.
+ *
+ * Teams share the default roles. The copies here are what releases up to 2.7.9
+ * gave every team, and are not merged yet. See ConsolidateRolesTest for that,
+ * and SharedRolesTest for what teams get now.
  */
 function globalRole(string $name): object
 {
@@ -53,42 +57,26 @@ beforeEach(function () {
 // Roles
 // -----------------------------------------------------------------------
 
-test('a team role gets the CRM permissions of its global role when it is created', function () {
+test('an install and an update give the teams no roles of their own', function () {
     $this->installCrm();
+    $this->createTeam('Globex');
 
-    expect($this->rolePermissions('Manager', $this->team))->toBe($this->rolePermissions('Manager'))
-        ->and($this->rolePermissions('Manager'))->not->toBeEmpty();
+    expect($this->runUpdate())->toBe(0, $this->output)
+        ->and(DB::table('roles')->pluck('team_id')->all())->toBe([null, null, null, null]);
 });
 
 test('a permission removed from a team role stays removed', function () {
     $this->installCrm();
+    $this->copyRolesToTeam($this->team);
     $this->revokeFromRole('Manager', 'delete crm leads', $this->team);
 
     expect($this->runUpdate())->toBe(0, $this->output)
         ->and($this->rolePermissions('Manager', $this->team))->not->toContain('delete crm leads');
 });
 
-test('a team whose creation is cut off while its roles are copied gets them from the next update', function () {
-    $this->installCrm();
-    app()->register(LaravelCrmServiceProvider::class, true);
-    // Owner is whole by then, and Admin is not.
-    $permission = DB::table('permissions')->where('name', 'view crm leads')->value('id');
-    $this->failInserts('role_has_permissions', "NEW.permission_id = {$permission} AND NEW.role_id = (SELECT id FROM roles WHERE name = 'Admin' AND team_id IS NOT NULL ORDER BY id DESC LIMIT 1)");
-
-    expect(fn () => HostTeam::create(['name' => 'Globex']))->toThrow(QueryException::class);
-    $team = DB::table('teams')->where('name', 'Globex')->value('id');
-    expect(DB::table('roles')->where('team_id', $team)->count())->toBe(0);
-
-    $this->stopFailingInserts();
-    expect($this->runUpdate())->toBe(0, $this->output);
-
-    foreach (['Owner', 'Admin', 'Manager', 'Employee'] as $role) {
-        expect($this->rolePermissions($role, $team))->toBe($this->rolePermissions($role));
-    }
-});
-
 test('a new permission reaches existing team roles, but only where the global role holds it', function () {
     $this->installCrm();
+    $this->copyRolesToTeam($this->team);
     $this->forgetPermission('manage crm feature statuses');
 
     expect($this->runUpdate())->toBe(0, $this->output)
@@ -96,20 +84,36 @@ test('a new permission reaches existing team roles, but only where the global ro
         ->and($this->rolePermissions('Employee', $this->team))->not->toContain('manage crm feature statuses');
 });
 
-test('a host permission on a global role is not copied to the teams', function () {
+test('a new permission does not reach a team role that the team has customised', function () {
     $this->installCrm();
-    $permission = Permission::create(['name' => 'manage payroll']);
-    DB::table('role_has_permissions')->insert(['permission_id' => $permission->id, 'role_id' => globalRole('Manager')->id]);
-    $newTeam = $this->createTeam('Globex');
+    $acme = $this->copyRolesToTeam($this->team);
+    $this->revokeFromRole('Manager', 'delete crm leads', $this->team);
+    DB::table('role_has_permissions')->insert([
+        'role_id' => $acme['Admin'], 'permission_id' => Permission::create(['name' => 'manage payroll'])->id,
+    ]);
+    $this->forgetPermission('manage crm feature statuses');
 
     expect($this->runUpdate())->toBe(0, $this->output)
-        ->and($this->rolePermissions('Manager', $this->team))->not->toContain('manage payroll')
-        ->and($this->rolePermissions('Manager', $newTeam))->toContain('view crm leads')
-        ->and($this->rolePermissions('Manager', $newTeam))->not->toContain('manage payroll');
+        ->and($this->rolePermissions('Manager'))->toContain('manage crm feature statuses')
+        ->and($this->rolePermissions('Manager', $this->team))->not->toContain('manage crm feature statuses')
+        ->and($this->rolePermissions('Admin', $this->team))->not->toContain('manage crm feature statuses')
+        // Not the team's to customise.
+        ->and($this->rolePermissions('Owner', $this->team))->toContain('manage crm feature statuses');
+});
+
+test('a host permission on a global role is not copied to the teams', function () {
+    $this->installCrm();
+    $this->copyRolesToTeam($this->team);
+    $permission = Permission::create(['name' => 'manage payroll']);
+    DB::table('role_has_permissions')->insert(['permission_id' => $permission->id, 'role_id' => globalRole('Manager')->id]);
+
+    expect($this->runUpdate())->toBe(0, $this->output)
+        ->and($this->rolePermissions('Manager', $this->team))->toContain('view crm leads')->not->toContain('manage payroll');
 });
 
 test('laravelcrm:permissions run by hand does not copy a host permission either', function () {
     $this->installCrm();
+    $this->copyRolesToTeam($this->team);
     $permission = Permission::create(['name' => 'manage payroll']);
     DB::table('role_has_permissions')->insert(['permission_id' => $permission->id, 'role_id' => globalRole('Owner')->id]);
 
@@ -117,24 +121,9 @@ test('laravelcrm:permissions run by hand does not copy a host permission either'
         ->and($this->rolePermissions('Owner', $this->team))->not->toContain('manage payroll');
 });
 
-test('whoever creates a team does not get the host permissions of the global roles', function () {
-    $this->installCrm();
-    app()->register(LaravelCrmServiceProvider::class, true);
-    // Up to 2.7.9 every update granted Owner and Admin the whole table.
-    $permission = Permission::create(['name' => 'manage payroll']);
-    foreach (['Owner', 'Admin'] as $role) {
-        DB::table('role_has_permissions')->insert(['permission_id' => $permission->id, 'role_id' => globalRole($role)->id]);
-    }
-
-    $this->actingAs(User::create(['name' => 'Ann', 'email' => 'ann@example.com', 'password' => 'secret']));
-    $team = HostTeam::create(['name' => 'Globex'])->id;
-
-    expect($this->rolePermissions('Owner', $team))->toContain('view crm leads')->not->toContain('manage payroll')
-        ->and($this->rolePermissions('Admin', $team))->toContain('view crm leads')->not->toContain('manage payroll');
-});
-
 test('a team role with an edited description is still recognised', function () {
     $this->installCrm();
+    $this->copyRolesToTeam($this->team);
     DB::table('roles')->where(['name' => 'Manager', 'team_id' => $this->team])->update(['description' => 'Our managers']);
     $this->forgetPermission('manage crm feature statuses');
 
@@ -145,21 +134,19 @@ test('a team role with an edited description is still recognised', function () {
         ->and($this->rolePermissions('Admin', $this->team))->toContain('manage crm feature statuses');
 });
 
-test('a host role with the name of a CRM role is skipped with a warning', function () {
+test('a host role with the name of a CRM role is left alone', function () {
     $this->installCrm();
-    $newTeam = $this->createTeam('Globex');
     $hostRole = DB::table('roles')->insertGetId([
-        'name' => 'Admin', 'guard_name' => globalRole('Admin')->guard_name, 'team_id' => $newTeam, 'crm_role' => 0,
+        'name' => 'Admin', 'guard_name' => globalRole('Admin')->guard_name, 'team_id' => $this->team, 'crm_role' => 0,
     ]);
 
     expect($this->runUpdate())->toBe(0, $this->output)
-        ->and(DB::table('role_has_permissions')->where('role_id', $hostRole)->count())->toBe(0)
-        ->and($this->rolePermissions('Employee', $newTeam))->toContain('view crm leads')
-        ->and($this->output)->toContain('Globex');
+        ->and(DB::table('role_has_permissions')->where('role_id', $hostRole)->count())->toBe(0);
 });
 
 test('permissions a failed copy did not deliver are delivered by the next update', function () {
     $this->installCrm();
+    $this->copyRolesToTeam($this->team);
     $this->forgetPermission('manage crm feature statuses');
 
     $this->failInserts('role_has_permissions', 'NEW.role_id = '.DB::table('roles')->where(['name' => 'Manager', 'team_id' => $this->team])->value('id'));
@@ -180,7 +167,8 @@ test('permissions a failed copy did not deliver are delivered by the next update
 test('a team that an earlier release never gave a permission to gets it', function () {
     $this->installCrm();
     $reached = $this->createTeam('Globex');
-    $this->installCrm();
+    $this->copyRolesToTeam($this->team);
+    $this->copyRolesToTeam($reached);
 
     // 2.7.9 granted it to the global roles, then stopped before this team.
     foreach (['Owner', 'Admin', 'Manager'] as $role) {
@@ -199,6 +187,7 @@ test('a team that an earlier release never gave a permission to gets it', functi
 
 test('a permission that no role was ever given reaches the teams as well', function () {
     $this->installCrm();
+    $this->copyRolesToTeam($this->team);
     $id = DB::table('permissions')->where('name', 'manage crm feature statuses')->value('id');
     DB::table('role_has_permissions')->where('permission_id', $id)->delete();
 
@@ -211,6 +200,7 @@ test('a permission that no role was ever given reaches the teams as well', funct
 test('a team whose name cannot be read keeps nothing from the other teams', function () {
     config(['laravel-crm.host_team_model' => HostTeamNamedAfterOwner::class]);
     $this->installCrm();
+    $this->copyRolesToTeam($this->team);
     $this->forgetPermission('manage crm feature statuses');
 
     expect($this->runUpdate())->toBe(0, $this->output)
@@ -223,7 +213,8 @@ test('a team whose name cannot be read keeps nothing from the other teams', func
 test('a failed copy to one team gives another team nothing back', function () {
     $this->installCrm();
     $failing = $this->createTeam('Globex');
-    $this->installCrm();
+    $this->copyRolesToTeam($this->team);
+    $this->copyRolesToTeam($failing);
     $this->forgetPermission('manage crm feature statuses');
 
     $this->failInserts('role_has_permissions', 'NEW.role_id = '.DB::table('roles')->where(['name' => 'Manager', 'team_id' => $failing])->value('id'));
@@ -238,26 +229,23 @@ test('a failed copy to one team gives another team nothing back', function () {
         ->and($this->rolePermissions('Manager', $failing))->toContain('manage crm feature statuses');
 });
 
-test('roles reach teams that a global scope hides from the console', function () {
-    config(['laravel-crm.host_team_model' => ScopedHostTeam::class]);
+test('team roles are brought up to date whatever the Team model is', function (?string $model) {
+    config(['laravel-crm.host_team_model' => $model]);
     $this->installCrm();
+    $this->copyRolesToTeam($this->team);
+    $this->forgetPermission('manage crm feature statuses');
 
-    expect($this->rolePermissions('Manager', $this->team))->toBe($this->rolePermissions('Manager'))->not->toBeEmpty();
-});
+    expect($this->runUpdate())->toBe(0, $this->output)
+        ->and($this->rolePermissions('Manager', $this->team))->toContain('manage crm feature statuses');
+})->with(['hidden by a global scope' => ScopedHostTeam::class, 'not found' => null]);
 
-test('roles reach the teams table when no team model is found', function () {
-    config(['laravel-crm.host_team_model' => null]);
+test('laravelcrm:permissions run by hand leaves a customised role alone', function () {
     $this->installCrm();
-
-    expect($this->rolePermissions('Manager', $this->team))->toBe($this->rolePermissions('Manager'))->not->toBeEmpty();
-});
-
-test('laravelcrm:permissions run by hand still copies everything', function () {
-    $this->installCrm();
+    $this->copyRolesToTeam($this->team);
     $this->revokeFromRole('Manager', 'delete crm leads', $this->team);
 
     expect(Artisan::call('laravelcrm:permissions'))->toBe(0)
-        ->and($this->rolePermissions('Manager', $this->team))->toContain('delete crm leads');
+        ->and($this->rolePermissions('Manager', $this->team))->not->toContain('delete crm leads');
 });
 
 // -----------------------------------------------------------------------
@@ -556,12 +544,11 @@ test('a new team on a custom team model gets its CRM data when it is created', f
     }
 
     $team = HostTeam::create(['name' => 'Globex'])->id;
-    $owner = DB::table('roles')->where(['name' => 'Owner', 'team_id' => $team])->value('id');
 
     expect(DB::table('crm_pipelines')->where('team_id', $team)->count())->toBeGreaterThan(0)
         ->and(DB::table('crm_labels')->where('team_id', $team)->count())->toBeGreaterThan(0)
-        ->and($this->rolePermissions('Manager', $team))->toBe($this->rolePermissions('Manager'))
-        ->and(DB::table('model_has_roles')->where('role_id', $owner)->pluck('model_id')->all())
+        ->and(DB::table('roles')->where('team_id', $team)->count())->toBe(0)
+        ->and(DB::table('model_has_roles')->where(['role_id' => globalRole('Owner')->id, 'team_id' => $team])->pluck('model_id')->all())
         ->toEqual($signedIn ? [$user->id] : []);
 })->with(['signed in' => true, 'from the console' => false]);
 
@@ -665,7 +652,7 @@ test('a role the host gives a new team is kept', function () {
     $team = HostTeam::create(['name' => 'Globex'])->id;
 
     expect(DB::table('roles')->where('team_id', $team)->orderBy('name')->pluck('crm_role', 'name')->all())
-        ->toEqual(['Admin' => 0, 'Employee' => 1, 'Manager' => 1, 'Owner' => 1])
+        ->toEqual(['Admin' => 0])
         ->and($this->rolePermissions('Admin', $team))->toBe([])
         ->and(DB::table('crm_pipelines')->where('team_id', $team)->count())->toBeGreaterThan(0);
 });
@@ -722,7 +709,7 @@ test('a new team gets its CRM data when only the CRM has teams on', function () 
         ->and(DB::table('crm_pipelines')->where('team_id', $team)->count())->toBeGreaterThan(0);
 });
 
-test('team roles are copied when the roles table is named with its database on Laravel 11', function () {
+test('team roles are found when the roles table is named with its database on Laravel 11', function () {
     $this->installCrm();
     app()->register(LaravelCrmServiceProvider::class, true);
     config(['permission.table_names.roles' => 'main.roles']);
@@ -739,25 +726,33 @@ test('team roles are copied when the roles table is named with its database on L
         }
     });
 
+    $this->actingAs($user = User::create(['name' => 'Ann', 'email' => 'ann@example.com', 'password' => 'secret']));
+
     $team = HostTeam::create(['name' => 'Globex'])->id;
 
-    expect($this->rolePermissions('Manager', $team))->toBe($this->rolePermissions('Manager'))
-        ->and($this->rolePermissions('Manager'))->not->toBeEmpty()
+    expect(DB::table('model_has_roles')->where(['role_id' => globalRole('Owner')->id, 'team_id' => $team])->pluck('model_id')->all())->toEqual([$user->id])
         ->and(CrmPermissions::granted())->not->toBeEmpty();
 
-    $this->revokeFromRole('Manager', 'delete crm leads', $team);
+    $this->copyRolesToTeam($this->team);
+    $this->revokeFromRole('Owner', 'delete crm leads', $this->team);
 
     expect(Artisan::call('laravelcrm:permissions'))->toBe(0)
-        ->and($this->rolePermissions('Manager', $team))->toContain('delete crm leads');
+        ->and($this->rolePermissions('Owner', $this->team))->toContain('delete crm leads')
+        ->and(Artisan::call('laravelcrm:consolidate-roles', ['--force' => true]))->toBe(0)
+        ->and(DB::table('roles')->where('team_id', $this->team)->count())->toBe(0);
 });
 
-test('team roles are copied when the host has renamed the pivot keys', function () {
+test('team roles are brought up to date when the host has renamed the pivot keys', function () {
     config(['permission.column_names.role_pivot_key' => 'role_key', 'permission.column_names.permission_pivot_key' => 'permission_key']);
     app()->forgetInstance(PermissionRegistrar::class);
     $this->installCrm();
     app()->register(LaravelCrmServiceProvider::class, true);
     $this->actingAs(User::create(['name' => 'Ann', 'email' => 'ann@example.com', 'password' => 'secret']));
 
+    $this->copyRolesToTeam($this->team);
+    DB::table('role_has_permissions')->where('permission_key', DB::table('permissions')->where('name', 'manage crm feature statuses')->value('id'))
+        ->whereIn('role_key', DB::table('roles')->where('team_id', $this->team)->select('id'))
+        ->delete();
     $new = HostTeam::create(['name' => 'Globex'])->id;
     $held = fn (?int $team) => DB::table('role_has_permissions')
         ->where('role_key', DB::table('roles')->where(['name' => 'Manager', 'team_id' => $team])->value('id'))
@@ -766,8 +761,9 @@ test('team roles are copied when the host has renamed the pivot keys', function 
         ->all();
 
     expect($held(null))->not->toBeEmpty()
+        ->and($held($this->team))->not->toBe($held(null))
+        ->and(Artisan::call('laravelcrm:permissions'))->toBe(0)
         ->and($held($this->team))->toBe($held(null))
-        ->and($held($new))->toBe($held(null))
         ->and(DB::table('model_has_roles')->where('team_id', $new)->count())->toBe(1);
 });
 
@@ -788,8 +784,7 @@ test('a team can be created before the CRM is installed', function (string $miss
 
     expect($this->runUpdate())->toBe(0, $this->output)
         ->and(DB::table('crm_labels')->where('team_id', $team)->count())->toBeGreaterThan(0)
-        ->and(DB::table('crm_pipelines')->where('team_id', $team)->count())->toBeGreaterThan(0)
-        ->and($this->rolePermissions('Manager', $team))->toBe($this->rolePermissions('Manager'))->not->toBeEmpty();
+        ->and(DB::table('crm_pipelines')->where('team_id', $team)->count())->toBeGreaterThan(0);
 })->with(['every table', 'the crm_role column']);
 
 test('turning teams on without the team_id column asks for migrate first', function (bool $crmTeams) {
@@ -813,7 +808,7 @@ test('turning teams on without the team_id column asks for migrate first', funct
         ->and(Artisan::call('migrate', ['--force' => true]))->toBe(0, Artisan::output())
         ->and($this->runUpdate())->toBe(0, $this->output)
         ->and(DB::table('roles')->whereNull('team_id')->where('crm_role', 1)->count())->toBe(4)
-        ->and(DB::table('roles')->where('team_id', $this->team)->count())->toBe($crmTeams ? 4 : 0);
+        ->and(DB::table('roles')->where('team_id', $this->team)->count())->toBe(0);
 })->with(['the CRM and Spatie' => true, 'only Spatie' => false]);
 
 test('an add_teams_fields that did nothing while teams were off can be made again', function () {
@@ -838,7 +833,7 @@ test('an add_teams_fields that did nothing while teams were off can be made agai
 
     expect(Artisan::call('migrate', ['--force' => true]))->toBe(0)
         ->and($this->runUpdate())->toBe(0, $this->output)
-        ->and(DB::table('roles')->where('team_id', $this->team)->count())->toBe(4);
+        ->and(DB::table('roles')->where('team_id', $this->team)->count())->toBe(0);
 });
 
 test('with teams off the backfill is marked as done', function () {

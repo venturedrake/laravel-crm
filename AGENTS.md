@@ -175,7 +175,8 @@ vendor/bin/phpunit --testsuite Feature  # PHPUnit feature tests only
 
 # Key artisan commands (run from a host app)
 php artisan laravelcrm:install              # initial setup
-php artisan laravelcrm:permissions          # seed roles & permissions
+php artisan laravelcrm:permissions          # Teams: bring old per-team role copies up to date
+php artisan laravelcrm:consolidate-roles    # Teams: merge unchanged role copies into the shared roles (dry run without --force)
 php artisan laravelcrm:sample-data          # generate dev sample data
 php artisan laravelcrm:add-user             # add a user with CRM access
 php artisan laravelcrm:labels               # seed default labels
@@ -221,7 +222,7 @@ php artisan laravelcrm:sms-campaigns-dispatch    # queue due SMS campaign sends 
 ## Integration Points
 
 - **Xero**: `dcblogdev/laravel-xero` — mirror models in `src/Models/Xero*.php`; sync via observers (`XeroContactObserver`, etc.). Invoice and purchase-order line items take their `ItemCode` / `Description` from `src/Support/XeroLineItem.php` (variation code only when a synced `XeroItem` already has it; variations are never pushed to Xero as items)
-- **Spatie Permissions**: roles/permissions seeded by `laravelcrm:permissions`; `LARAVEL_CRM_TEAMS=true` requires Spatie teams mode
+- **Spatie Permissions**: `LARAVEL_CRM_TEAMS=true` requires Spatie teams mode. Roles and permissions are seeded by `LaravelCrmTablesSeeder`. With teams on, the seeded roles are shared rows with a null `team_id`, and a team has its own copy only of a role it changed. Look one up with `Role::resolveForTeam($name, $teamId)`, never by `team_id` or bare name; change one through `src/Services/RoleService.php`, which makes the copy. `src/Support/SharedRoles.php` must stay on the query builder: it has to run on installs where loading Spatie's roles runs out of memory
 - **PDF generation**: `barryvdh/laravel-dompdf` and `mpdf/mpdf` for quotes/invoices
 - **Countries**: `rinvex/countries` — country list used in address forms and select options
 - **Money formatting**: `cknow/laravel-money` — provides the `money($amount, $currency)` global helper

@@ -2,7 +2,7 @@
 
 namespace VentureDrake\LaravelCrm\Services;
 
-use App\Models\User;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -14,10 +14,13 @@ use VentureDrake\LaravelCrm\Models\ChatMessage;
 use VentureDrake\LaravelCrm\Models\ChatVisitor;
 use VentureDrake\LaravelCrm\Models\ChatVisitorPageView;
 use VentureDrake\LaravelCrm\Models\ChatWidget;
+use VentureDrake\LaravelCrm\Notifications\Concerns\ResolvesFeatureRecipients;
 use VentureDrake\LaravelCrm\Repositories\ChatRepository;
 
 class ChatService
 {
+    use ResolvesFeatureRecipients;
+
     private ChatRepository $repository;
 
     public function __construct(ChatRepository $repository)
@@ -217,34 +220,7 @@ class ChatService
     public function notifyOwnersChatRequest(ChatConversation $conversation, ChatMessage $message): void
     {
         try {
-            $roleTable = config('permission.table_names.roles', 'roles');
-            $modelHasRoles = config('permission.table_names.model_has_roles', 'model_has_roles');
-            $morphKey = config('permission.column_names.model_morph_key', 'model_id');
-
-            $ownerRoleId = DB::table($roleTable)
-                ->where('name', 'Owner')
-                ->where('crm_role', 1)
-                ->value('id');
-
-            if (! $ownerRoleId) {
-                return;
-            }
-
-            $userIds = DB::table($modelHasRoles)
-                ->where('role_id', $ownerRoleId)
-                ->pluck($morphKey);
-
-            if ($userIds->isEmpty()) {
-                return;
-            }
-
-            $userModel = config('auth.providers.users.model', User::class);
-            $owners = $userModel::whereIn('id', $userIds)
-                ->where('crm_access', 1)
-                ->whereNotNull('email')
-                ->get();
-
-            foreach ($owners as $owner) {
+            foreach ($this->ownersFor($conversation) as $owner) {
                 Mail::to($owner)->send(
                     new ChatRequestInitiated($conversation, $conversation->visitor, $message)
                 );
@@ -261,34 +237,7 @@ class ChatService
     public function notifyOwnersMissedChat(ChatConversation $conversation, ChatMessage $message): void
     {
         try {
-            $roleTable = config('permission.table_names.roles', 'roles');
-            $modelHasRoles = config('permission.table_names.model_has_roles', 'model_has_roles');
-            $morphKey = config('permission.column_names.model_morph_key', 'model_id');
-
-            $ownerRoleId = DB::table($roleTable)
-                ->where('name', 'Owner')
-                ->where('crm_role', 1)
-                ->value('id');
-
-            if (! $ownerRoleId) {
-                return;
-            }
-
-            $userIds = DB::table($modelHasRoles)
-                ->where('role_id', $ownerRoleId)
-                ->pluck($morphKey);
-
-            if ($userIds->isEmpty()) {
-                return;
-            }
-
-            $userModel = config('auth.providers.users.model', User::class);
-            $owners = $userModel::whereIn('id', $userIds)
-                ->where('crm_access', 1)
-                ->whereNotNull('email')
-                ->get();
-
-            foreach ($owners as $owner) {
+            foreach ($this->ownersFor($conversation) as $owner) {
                 Mail::to($owner)->send(
                     new MissedChatNotification($conversation, $conversation->visitor, $message)
                 );
@@ -296,6 +245,16 @@ class ChatService
         } catch (\Exception $e) {
             Log::warning('[laravel-crm] Missed chat notification failed: '.$e->getMessage());
         }
+    }
+
+    /**
+     * The Owners of the team a conversation belongs to, or every Owner with
+     * teams off. All teams share one Owner role, so the role alone would send a
+     * visitor's message to every tenant.
+     */
+    protected function ownersFor(ChatConversation $conversation): Collection
+    {
+        return $this->ownerRoleUsers($conversation->team_id)->where('crm_access', 1);
     }
 
     /**

@@ -430,11 +430,24 @@ class UserController extends Controller
      * entitled and the role is dropped: the invitee still gets CRM access, and
      * an Owner can set their role afterwards. Failing closed here is cheap;
      * silently minting an Owner is not.
+     *
+     * With teams on, the role is looked up again in the invitation's team, which
+     * may have customised it since. A role of another team is refused.
      */
     protected function invitationRole(UserInvitation $invitation): ?Role
     {
         if (! $invitation->role_id || ! $role = Role::find($invitation->role_id)) {
             return null;
+        }
+
+        if (config('laravel-crm.teams')) {
+            if (! $invitation->team_id || ($role->team_id !== null && $role->team_id != $invitation->team_id)) {
+                return null;
+            }
+
+            if (! $role = Role::resolveForTeam($role->name, $invitation->team_id, $role->guard_name)) {
+                return null;
+            }
         }
 
         if ($role->name === 'Owner' && ! optional(User::find($invitation->invited_by))->hasRole('Owner')) {

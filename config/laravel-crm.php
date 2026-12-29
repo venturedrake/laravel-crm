@@ -63,6 +63,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Your Own Columns With Role Ids
+    |--------------------------------------------------------------------------
+    |
+    | Only with teams on. If one of your own tables stores the id of a CRM
+    | role, list its column here as "table.column", eg. 'team_user.role'. When
+    | laravelcrm:consolidate-roles or a reset in the CRM deletes a team's copy
+    | of a default role, the ids are changed to the shared role that replaces
+    | it. The column may hold other values too, such as names of roles.
+    |
+    | When a team customises a shared role, the ids are not changed, because a
+    | column does not tell which team a row is for. Listen for the event
+    | VentureDrake\LaravelCrm\Events\RoleReplaced if you need that as well.
+    |
+    */
+
+    'role_id_columns' => [],
+
+    /*
+    |--------------------------------------------------------------------------
     | Default Settings
     |--------------------------------------------------------------------------
     |

@@ -4,10 +4,9 @@ namespace VentureDrake\LaravelCrm\Livewire\Settings\Permissions;
 
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Livewire\Component;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\PermissionRegistrar;
 use VentureDrake\LaravelCrm\Livewire\Settings\Permissions\Traits\HasRoleCommon;
 use VentureDrake\LaravelCrm\Models\Role;
+use VentureDrake\LaravelCrm\Services\RoleService;
 
 class RoleCreate extends Component
 {
@@ -20,30 +19,7 @@ class RoleCreate extends Component
 
         $this->validate();
 
-        $permissionsArray = [];
-
-        foreach ($this->permissions as $permission) {
-            $permissionsArray[] = Permission::where('id', $permission)->first()->name;
-        }
-
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
-
-        if (config('laravel-crm.teams')) {
-            $role = Role::create([
-                'name' => $this->name,
-                'description' => $this->description,
-                'crm_role' => 1,
-                'team_id' => auth()->user()->currentTeam->id,
-            ]);
-        } else {
-            $role = Role::create([
-                'name' => $this->name,
-                'description' => $this->description,
-                'crm_role' => 1,
-            ]);
-        }
-
-        $role->syncPermissions($permissionsArray);
+        app(RoleService::class)->create($this->roleData());
 
         $this->success(
             ucfirst(trans('laravel-crm::lang.role_created')),
@@ -53,6 +29,8 @@ class RoleCreate extends Component
 
     public function render()
     {
-        return view('laravel-crm::livewire.settings.permissions.role-create');
+        return view('laravel-crm::livewire.settings.permissions.role-create', [
+            'permissionOptions' => $this->permissionOptions(),
+        ]);
     }
 }

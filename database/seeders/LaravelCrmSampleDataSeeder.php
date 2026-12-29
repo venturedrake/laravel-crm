@@ -719,8 +719,11 @@ class LaravelCrmSampleDataSeeder extends Seeder
 
         $createdUserIds = [$this->userId];
 
-        // CRM roles available for sample users (excludes "Owner")
-        $assignableRoles = $this->assignableRoles = Role::crmNotOwner()->get();
+        // CRM roles available for sample users (excludes "Owner"), and never a
+        // role that a team has made its own.
+        $assignableRoles = $this->assignableRoles = Role::crmNotOwner()
+            ->when(config('permission.teams'), fn ($query) => $query->whereNull('team_id'))
+            ->get();
 
         foreach ($sampleUsers as $data) {
             // firstOrCreate ensures we never overwrite or duplicate an existing user
