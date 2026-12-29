@@ -122,3 +122,28 @@ test('logged-in invitee accepts the invitation (teams config on) and gets the te
 
     expect(DB::table('team_user')->where('user_id', $invitee->id)->where('team_id', 42)->exists())->toBeTrue();
 });
+
+test('a CRM user who has no team, or is in another one, can accept an invitation to a team', function (?int $currentTeam) {
+    config()->set('laravel-crm.teams', true);
+    ensureTeamUserTable();
+    DB::table('team_user')->delete();
+
+    $invitation = UserInvitation::create([
+        'email' => 'moved@invite-us005.test',
+        'team_id' => 42,
+        'expires_at' => now()->addWeek(),
+    ]);
+
+    $this->actingAs($invitee = User::create([
+        'name' => 'Moved',
+        'email' => 'moved@invite-us005.test',
+        'password' => bcrypt('secret'),
+        'crm_access' => 1,
+        'current_team_id' => $currentTeam,
+    ]));
+
+    $this->get('/crm/users/invitations/'.$invitation->code.'/accept')
+        ->assertRedirect(route('laravel-crm.dashboard'));
+
+    expect(DB::table('team_user')->where('user_id', $invitee->id)->where('team_id', 42)->exists())->toBeTrue();
+})->with(['no team' => null, 'another team' => 7]);

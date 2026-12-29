@@ -4,11 +4,26 @@ namespace VentureDrake\LaravelCrm\Console;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Composer;
+use Illuminate\Support\Facades\DB;
 use Ramsey\Uuid\Uuid;
 use VentureDrake\LaravelCrm\Models\LeadSource;
+use VentureDrake\LaravelCrm\Models\Setting;
 
 class LaravelCrmLeadSources extends Command
 {
+    protected const SEEDED_SETTING = 'db_seeded_lead_sources';
+
+    protected const DEFAULTS = [
+        'Website',
+        'Referral',
+        'Cold Call',
+        'Email Campaign',
+        'Social Media',
+        'Trade Show',
+        'Partner',
+        'Organic Search',
+    ];
+
     /**
      * The name and signature of the console command.
      *
@@ -36,37 +51,45 @@ class LaravelCrmLeadSources extends Command
         $this->composer = $composer;
     }
 
-    public function handle()
+    /**
+     * Seeds once. After that the list is the host's: a source it renamed or
+     * deleted must not come back, so nothing is matched by name again.
+     */
+    public function handle(): int
     {
-        $this->info('Seeding default LaravelCRM lead sources...');
+        if (Setting::withoutGlobalScopes()->where('name', self::SEEDED_SETTING)->exists()) {
+            $this->info('LaravelCRM lead sources have already been seeded.');
 
-        $sources = [
-            'Website',
-            'Referral',
-            'Cold Call',
-            'Email Campaign',
-            'Social Media',
-            'Trade Show',
-            'Partner',
-            'Organic Search',
-        ];
-
-        $created = 0;
-
-        foreach ($sources as $name) {
-            $source = LeadSource::firstOrCreate(
-                ['name' => $name],
-                ['external_id' => Uuid::uuid4()->toString()]
-            );
-
-            if ($source->wasRecentlyCreated) {
-                $this->info('  → Created lead source: '.$name);
-                $created++;
-            } else {
-                $this->line('  · Lead source already exists: '.$name);
-            }
+            return self::SUCCESS;
         }
 
-        $this->info("LaravelCRM Lead Sources seed complete ({$created} created).");
+        // Installs from before the flag was recorded. Soft-deleted sources
+        // count: a host that deleted them all was still seeded.
+        if (LeadSource::withoutGlobalScopes()->exists()) {
+            $this->markSeeded();
+            $this->info('LaravelCRM lead sources already exist. Nothing to seed.');
+
+            return self::SUCCESS;
+        }
+
+        $this->info('Seeding default LaravelCRM lead sources...');
+
+        DB::transaction(function () {
+            foreach (self::DEFAULTS as $name) {
+                LeadSource::create(['name' => $name, 'external_id' => Uuid::uuid4()->toString()]);
+                $this->info('  → Created lead source: '.$name);
+            }
+
+            $this->markSeeded();
+        });
+
+        $this->info('LaravelCRM Lead Sources seed complete ('.count(self::DEFAULTS).' created).');
+
+        return self::SUCCESS;
+    }
+
+    protected function markSeeded(): void
+    {
+        app('laravel-crm.settings')->setInstallWide(self::SEEDED_SETTING, 1);
     }
 }

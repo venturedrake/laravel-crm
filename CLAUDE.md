@@ -95,7 +95,7 @@ All components are manually registered in `LaravelCrmServiceProvider` (not auto-
 | `src/Scopes/` | Query scopes (`BelongsToTeamsScope`) |
 | `resources/views/livewire/` | Livewire component views |
 | `resources/lang/` | i18n strings under `laravel-crm::` namespace |
-| `database/updates/` | **New migrations go here** — real `.php` files, loaded via `loadMigrationsFrom`, run by a plain `php artisan migrate` |
+| `database/updates/` | **New migrations go here** — real `.php` files, loaded via `loadMigrationsFrom`, run by a plain `php artisan migrate`. `laravelcrm:update` runs only these and the published stubs, never the host's migrations (`src/Support/CrmMigrations.php`) |
 | `database/migrations/` | Legacy `.stub` files published to the host app. **Frozen — do not add to it or to the publish array in the service provider** |
 
 ## Model Conventions
@@ -110,7 +110,7 @@ All components are manually registered in `LaravelCrmServiceProvider` (not auto-
 | **Money** | Stored as integers ×100 in **every** currency; set via `setAmountAttribute`; display with `crm_money($amount, $currency)` (`src/Support/Money::format()`), never a bare `money()`, which reads an integer as ISO minor units and so shows JPY 100× too big and KWD 10× too small. `tests/Feature/CrmMoneyHelperUsageTest.php` fails the build on a bare `money(` under `src/` or `resources/`. Pass the document currency to `Money::toInteger()` / `LineAmount` so zero-decimal currencies (JPY) round to whole units. 3-decimal currencies (KWD) keep 2-decimal precision |
 | **Encryption** | Sensitive fields (names, emails, phones) encrypted via `HasEncryptableFields` trait; declared in `$encryptable` |
 | **Observer bypass** | Use `saveQuietly()` (defined on base Model) to skip observers/events |
-| **Multi-tenancy** | `BelongsToTeams` trait + `BelongsToTeamsScope` add global scope to `currentTeam` when `laravel-crm.teams=true` |
+| **Multi-tenancy** | `BelongsToTeams` trait + `BelongsToTeamsScope` add global scope to `currentTeam` when `laravel-crm.teams=true`. A signed-in user with CRM access and no `currentTeam` sees no records (settings: only the install's own); guests, the console and users with neither CRM access nor a team are not scoped, and nor are users with no team on `laravel-crm.portal.*` routes. `Authenticate` and `HasCrmAccess` are Livewire persistent middleware, so component updates are checked like the page |
 | **Products** | `Product` → `ProductVariation` → `ProductPrice`. `Product::productPrices()` is product-level rows only; variation prices also carry `product_variation_id`. Lines (deal, quote, order, invoice, PO) have an optional `product_variation_id`: price with `Product::unitPriceFor($variation, $currency)` (falls back to the product price), label with `displayName()` / `displayCode()` (`HasProductLineName`), never `->product->name` |
 | **Custom fields** | `HasCrmFields` trait on relevant models; values stored in `FieldValue` records |
 
@@ -170,7 +170,10 @@ plus 3 auth routes (`POST auth/token`, `GET auth/me`,
 Tokens can be issued via `POST /crm/api/v2/auth/token` or via the ops command
 `php artisan laravel-crm:api-token <email> --name="..."`. The named rate limiter
 `laravel-crm-api` enforces 60 req/min/user (authenticated) and 30 req/min/IP (unauthenticated).
-Multi-tenancy uses the optional `X-Team-ID` header.
+Multi-tenancy uses the optional `X-Team-ID` header. `SetApiTeamContext` has a middleware priority before
+`SubstituteBindings`, so the record in the URL and the user's roles come from the header's team. The API's
+`XeroTenant` is in its own group, `laravel-crm.api.xero`, which the routes list after `laravel-crm.api.team`.
+Keep both orders: without them a record of one team is checked against the permissions of another.
 
 `LARAVEL_CRM_API_ENABLED=false` (`laravel-crm.api_enabled`, default `true`) skips registering the API routes, so they 404. It is independent of `user_interface`. The key is top-level, not under `api`, because `mergeConfigFrom` only merges the top level and a host's published `api` block would hide a nested key.
 

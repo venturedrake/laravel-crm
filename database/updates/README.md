@@ -14,8 +14,9 @@ That directory holds `.stub` files that have to be published into the host's own
 invisible. Each one also needs a hand-picked order number in a 137-entry array in the service
 provider, and forgetting either half means the migration silently never reaches anyone.
 
-**That stub set is frozen.** It exists only so hosts that already published from it keep receiving
-in-place fixes. Do not add to it.
+**That stub set is frozen.** It exists so new installs, and hosts that have not run all of it
+yet, can still get those migrations. A published copy that has already run is never rewritten. Do not
+add to it.
 
 ## Ordering
 

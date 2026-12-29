@@ -21,6 +21,9 @@
         <testsuite name="Upgrade">
             <directory>tests/Upgrade</directory>
         </testsuite>
+        <testsuite name="Update">
+            <directory>tests/Update</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>

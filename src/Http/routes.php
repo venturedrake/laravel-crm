@@ -1492,7 +1492,8 @@ Route::group(['prefix' => 'integrations', 'middleware' => 'auth.laravel-crm'], f
             }
 
             return Xero::connect();
-        })->name('laravel-crm.integrations.xero.connect');
+        })->name('laravel-crm.integrations.xero.connect')
+            ->middleware(['can:update,VentureDrake\LaravelCrm\Models\Setting']);
 
         Route::get('disconnect', function () {
             if (XeroIntegration::connected()) {
@@ -1500,7 +1501,8 @@ Route::group(['prefix' => 'integrations', 'middleware' => 'auth.laravel-crm'], f
             }
 
             return redirect(route('laravel-crm.integrations.xero'));
-        })->name('laravel-crm.integrations.xero.disconnect');
+        })->name('laravel-crm.integrations.xero.disconnect')
+            ->middleware(['can:update,VentureDrake\LaravelCrm\Models\Setting']);
     });
 
     Route::group(['prefix' => 'clicksend'], function () {

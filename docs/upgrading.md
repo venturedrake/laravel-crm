@@ -35,7 +35,7 @@ outside the web root before cleanup. A disk change affects future uploads only.
    attachments and cached copies separately. Rebuild cached configuration on every node.
 3. **Update Livewire with the package.** The attachment policy uses file contents to
    validate the MIME type and independently checks the submitted filename extension.
-   The package requires Livewire 3.8.6 or later on 3.x, or 4.4.8 or later on 4.x. Both
+   The package requires Livewire 3.8.12 or later on 3.x, or 4.4.9 or later on 4.x. Both
    minimums detect the MIME type from the staged bytes, including on remote disks.
    If Composer has locked an earlier release, include
    `livewire/livewire` in the package update. [Laravel file validation](https://laravel.com/docs/12.x/validation#rule-mimes)
@@ -55,10 +55,15 @@ outside the web root before cleanup. A disk change affects future uploads only.
 ```bash
 composer update venturedrake/laravel-crm
 php artisan laravelcrm:update
+php artisan migrate                        # only if your own app has pending migrations
 ```
 
-That is the whole procedure. The first command republishes assets and clears caches via the
-composer hook; the second applies database changes.
+The first command republishes assets and clears caches via the composer hook; the second applies
+the CRM's database changes.
+
+> **`laravelcrm:update` does not run your application's own migrations**, or those of other
+> packages. It runs the CRM's and tells you how many others are pending. Up to 2.7.9 it ran
+> everything.
 
 > `composer update && php artisan migrate` is **not** enough. Migrations published before 2.4.0
 > ship as `.stub` files that have to be published into your `database/migrations` before the
@@ -71,12 +76,90 @@ composer hook; the second applies database changes.
 
 ```bash
 composer install --no-dev --optimize-autoloader   # post-autoload-dump fires laravelcrm:upgrade
-php artisan laravelcrm:update --force             # migrations + backfills, no prompts
+php artisan laravelcrm:update --force             # the CRM's migrations + backfills, no prompts
+php artisan migrate --force                       # your app's own migrations
 php artisan config:cache && php artisan route:cache && php artisan view:cache
 ```
 
+Keep the order: `laravelcrm:update`, then `migrate`, then the cache commands. `laravelcrm:update`
+clears cached config, so caching before it is wasted.
+
+**On a new, empty database, run `migrate` first** (a first production deploy, or a new staging or CI
+database):
+
+```bash
+php artisan migrate --force
+php artisan laravelcrm:update --force
+```
+
+The CRM's tables refer to your `users` table, and clearing the permission cache needs your `cache`
+table if you cache in the database. If one is missing, `laravelcrm:update` publishes any CRM
+migrations you do not have yet, names the table, and exits non-zero without touching the database.
+Run `migrate`, then `laravelcrm:update` again. The same applies if an upgrade adds your `cache` table.
+
+**If the CRM was first installed before 2.4.0, fix your migration files first.** Otherwise they can leave
+columns out of a new database without an error. See
+[Building a new database when the install began before 2.4.0](#building-a-new-database-when-the-install-began-before-240).
+
+> **This order needs the CRM's published migrations in your repository**, that is, everything
+> `laravelcrm:install` and `laravelcrm:update` have added to `database/migrations`. `migrate` also runs
+> the migrations inside the package, and those expect the tables to exist. Without the published
+> files, `migrate` usually stops on MySQL and PostgreSQL with an error about the `roles` table. **Do not
+> just run it again:** the tables would be created without newer columns and indexes, and nothing
+> would report it. Empty the new database first, then use the order below. On SQLite, or if your app
+> creates `roles` itself, there is no error, but the columns are missing all the same.
+>
+> If the files are not committed, start with an empty database and run `laravelcrm:update` first. It
+> publishes them, then stops with an error because `users` is missing. Then run `migrate`, and
+> `laravelcrm:update` again. If they are missing because you squashed your migrations with
+> `schema:dump`, keep `migrate` first: the dump has the tables.
+
+**Run `migrate` first as well in the deploy that turns on teams** for an existing install
+(`LARAVEL_CRM_TEAMS` and Spatie's `permission.teams`). Both must be on for each team to have its own
+roles. The `config/permission.php` that the CRM publishes turns on Spatie's with `LARAVEL_CRM_TEAMS`. If
+yours is your own, set `'teams' => true` in it first; if you have none, publish Spatie's and set it
+there. Otherwise the update does not stop, but teams get no roles of their own, a user's role applies in
+every team, and the `permission:setup-teams` command below refuses to run.
+
+The CRM needs the `team_id` column that Spatie's `add_teams_fields` migration adds to `roles`, and with
+both settings on, `laravelcrm:update` stops if it is missing. If
+`migrate` does not add it, create a migration that does with `php artisan permission:setup-teams`, and
+run `migrate` again. That includes installs that already have an `add_teams_fields` file, which CRM
+releases up to 1.4.1 published: it does nothing if it ran while teams were off. The command warns that
+one exists; go ahead.
+
+Turning on teams does not sort existing data: records keep an empty `team_id`, which hides them from
+everyone, and every role a user holds counts for the team with id 1 only. After `migrate` (and
+`permission:setup-teams` if needed), and before `laravelcrm:update` or anyone opening the CRM:
+
+1. Create the teams and give each user a current team.
+2. Set `team_id` in `model_has_roles`, `model_has_permissions`, `xero_tokens` and every `crm_` table
+   that has the column, including `crm_settings`.
+   - **Leave it empty** in `roles`, and in the CRM's pipelines, pipeline stages, labels, organization,
+     address and contact types, industries and tax rates. Each team gets its own copy of those.
+   - **Give a record and everything that belongs to it the same team:** its person and organization,
+     lines and products, activities, notes, tasks, calls, meetings, lunches, files and custom field
+     values. Record pages fail with an error if these are split between teams.
+   - **A row can belong to one team only.** Settings, products, lead sources, custom fields, feature
+     statuses and email and SMS templates are not copied. The other teams start without them, and with
+     the default settings.
+   - **If you leave out `xero_tokens`,** Xero looks disconnected, new invoices are not sent to it, and
+     connecting again does not help. A Xero organization can be connected to one team only.
+3. Run `php artisan tinker --execute="app('laravel-crm.settings')->setInstallWide('db_update_1201', 0);"`,
+   so that the update moves the records to their team's pipelines and stages. Do not change that
+   setting with SQL: settings are cached for an hour.
+4. After `laravelcrm:update`, give each user their team's role. Until then they hold the shared role
+   of the same name, which changes to the team's roles do not affect. In SQL, set `role_id` in
+   `model_has_roles` to the id of the role with that name and the user's `team_id` in `roles`.
+   Someone who created a team while signed in already holds that team's Owner role, and the change
+   fails for them with a duplicate key: delete their row for the shared role.
+
+Existing records lose their labels, types, industries and tax rates. Choose them again from the
+team's own.
+
 `--force` skips the production confirmation prompt. `laravelcrm:update` exits non-zero if
-migrations or seeding fail, so `&&` chains and CI steps stop where they should.
+migrations or seeding fail, so `&&` chains and CI steps stop where they should. Pending migrations
+of your own do not make it fail, apart from the ones above that it needs.
 
 ### Zero-downtime deploys (Envoyer, Deployer, Vapor)
 
@@ -90,6 +173,79 @@ The two commands belong in different hooks:
 If your platform builds each release in a fresh directory, nothing extra is needed for the first
 one — the composer hook handles it. Just make sure the second is not in a per-server hook.
 
+### Building a new database when the install began before 2.4.0
+
+This applies if the CRM was first installed at 1.x or at 2.0.0 to 2.3.0. To check, find
+`create_laravel_crm_tables` in `database/migrations`: if its name does not start with `2024_01_01`, this
+section is for you.
+
+Your upgraded database is fine. But the files in `database/migrations` cannot build a correct new one,
+for example for a new developer, CI or a staging server:
+
+- **The order is wrong.** Those releases dated the files by when you installed. Later releases use a
+  fixed date in 2024, so their files can run before the tables they change exist.
+- **1.x files use classes that no longer exist.**
+
+`php artisan migrate` stops with an error, or **finishes without one and leaves columns out**, such as
+`customer_id` on leads, deals, orders and quotes. `laravelcrm:update` does not add them later. If you
+have already built a database this way, build it again after this fix.
+
+**Use a schema dump.** On the upgraded database, check that `php artisan migrate:status --pending`
+lists no CRM migrations, other than copies that `laravelcrm:update` has named as already run, and copies
+of [files that only 1.x published](#copies-of-files-that-only-1x-published). If there are any of
+either, do not run `migrate` until you have deleted them. Migrations of your own may stay pending: a
+new database runs them after it loads the dump. Then run this and commit the file it creates in
+`database/schema`:
+
+```bash
+php artisan schema:dump
+```
+
+On an empty database, `php artisan migrate` then loads the dump instead of running the old files. Run
+`php artisan laravelcrm:update` after it, as usual. The dump has the tables of your whole app, not only
+the CRM's, and is named after the database connection. A connection with another name, such as one just
+for tests, does not use it.
+
+A dump has tables but no rows, so the new database has none of the CRM's default email and SMS
+templates. To add them, delete the two rows whose names end in `seed_laravel_crm_email_templates` and
+`seed_laravel_crm_sms_templates` from **its** `migrations` table and run `laravelcrm:update` again. Then
+delete the two files that publishes, if they were not in `database/migrations` before, and do not
+commit them.
+
+**If the install began on 1.x, you may be able to replace the files instead.** This works only if every
+published CRM file is dated `2024_01_01` or earlier. It does not work for an install that began on 2.0.0
+to 2.3.0.
+
+1. Commit your migrations, then publish this release's over them:
+
+   ```bash
+   php artisan vendor:publish --provider="VentureDrake\LaravelCrm\LaravelCrmServiceProvider" --tag=migrations --force
+   ```
+
+2. Review the diff, and restore any edits of your own. This can also overwrite a migration of yours that
+   has the same name as one of the CRM's, such as `create_permission_tables`.
+3. Delete the 1.x files that v2 has no copy of. Each name has a date in front:
+
+   ```text
+   add_client_to_laravel_crm_deals_table
+   add_client_to_laravel_crm_leads_table
+   add_client_to_laravel_crm_orders_table
+   add_client_to_laravel_crm_quotes_table
+   add_extra_fields_to_laravel_crm_organisations_table
+   add_name_to_laravel_crm_clients_table
+   add_teams_fields
+   create_audits_table
+   create_laravel_crm_clients_table
+   create_laravel_crm_organisation_types_table
+   create_logins_table
+   update_logins_and_devices_table_user_relation
+   ```
+
+   Keep `add_teams_fields`, `create_audits_table` or `create_logins_table` if your app uses it: Spatie's
+   teams, or an auditing or login package you installed yourself, need theirs.
+4. Try `php artisan migrate` on an empty database, then commit the result, including the new files that
+   step 1 added.
+
 ---
 
 ## What each command does
@@ -100,8 +256,9 @@ one — the composer hook handles it. Just make sure the second is not in a per-
 | Prunes stale content-hashed build files | ✅ | ✅ |
 | Clears cached config, routes, views | ✅ | ✅ |
 | Publishes Flasher assets | ✅ | ✅ |
-| Publishes migration stubs | ❌ | ✅ |
-| Runs `migrate` | ❌ | ✅ |
+| Publishes migration stubs | ❌ | ✅ (only those this database still has to run) |
+| Runs the CRM's migrations | ❌ | ✅ |
+| Runs your app's and other packages' migrations | ❌ | ❌ (it says how many are pending) |
 | Runs seeders and data backfills | ❌ | ✅ |
 | Stamps the `db_version` marker | ❌ | ✅ |
 | Prompts | never | only on an interactive production console, unless `--force` |
@@ -112,10 +269,41 @@ composer hook, which can fire during a build when the database is unreachable, m
 belongs to a different release. All database work is in `laravelcrm:update`, which you run
 explicitly.
 
-`laravelcrm:update` also runs the lookup-data seeders that this guide used to tell you to run by
-hand — `laravelcrm:lead-sources`, and on teams installs `laravelcrm:permissions`,
+`laravelcrm:update` also seeds the default lead sources, once per install. On teams installs it
+hands permissions added by the release on to each team's roles.
+
+### What `laravelcrm:update` leaves alone
+
+It is safe to run on an application that has customised the CRM. It changes only what the CRM owns:
+
+- **Migration files.** A published migration that has already run is never rewritten, and one you
+  have deleted after running it (for example with `schema:dump --prune`) is not published again.
+  Files that differ from the ones this release ships are listed. A CRM migration that has *not* run
+  yet and is out of date is replaced, then run.
+- **Migrations that may be yours.** Six of the CRM's published migrations have names that do not
+  mention the CRM: `create_permission_tables`, `create_devices_table`, `create_xero_tokens_table`,
+  `add_team_id_to_xero_tokens_table`, `add_mailing_list_to_users_table` and
+  `add_fields_to_roles_permissions_tables`. If yours has the same name but does something else, it is
+  neither changed nor run, and is listed. A copy of ours that a code formatter such as Pint has
+  reformatted is still recognised and run. (Pint's `symfony` preset is the exception: it reorders
+  comparisons, so the two migrations it does that to count as changed.) The columns the CRM cannot
+  do without on `roles`, `permissions` and `users` are added either way.
+- **Roles.** Permissions the CRM did not create are never granted. A permission you removed from
+  Admin, Manager, Employee or a team's role stays removed. Permissions that are new in the release
+  are granted to the roles that hold them by default. So are permissions that an earlier update
+  created but failed to hand out. Owner always has every CRM permission. A default role that you
+  delete or rename is created again, with its default permissions and no users: to switch one off,
+  take its permissions away.
+- **Lookup rows.** Lead sources, and each team's labels, types, industries, tax rates and pipelines,
+  are seeded once. Rows you rename, edit or delete stay that way. When the update seeds teams that
+  were missed, each gets the default rows of every table it has none in, and any pipeline it lacks.
+
 `laravelcrm:labels`, `laravelcrm:addresstypes`, `laravelcrm:contacttypes` and
-`laravelcrm:organizationtypes`. All are idempotent.
+`laravelcrm:organizationtypes` are not part of the update. They copy the global rows to teams that
+have none, which already happens when a team is created. Run them by hand if you need to.
+
+`laravelcrm:permissions` run by hand still copies **every CRM permission** the global roles hold to
+every team's roles, including those a team has removed. It no longer copies permissions of your own.
 
 ---
 
@@ -177,6 +365,284 @@ exists and composer reports the script returned a non-zero exit code. Delete the
 ---
 
 ## Version-specific notes
+
+## Unreleased
+
+### `laravelcrm:update` no longer runs your own migrations
+
+**Check your deploy script.** Up to 2.7.9, `laravelcrm:update` ran every pending migration in the
+application, yours and other packages' included. It now runs only the CRM's. If your deploy relied on
+it, your own migrations will stop running until you add `migrate`:
+
+```bash
+php artisan laravelcrm:update --force
+php artisan migrate --force
+php artisan config:cache && php artisan route:cache && php artisan view:cache
+```
+
+On a new, empty database, run `migrate` before `laravelcrm:update`, with the CRM's published
+migrations committed to your repository. See
+[How to update (production deploy)](#how-to-update-production-deploy). If the CRM was first installed
+before 2.4.0, those files need
+[a one-time fix](#building-a-new-database-when-the-install-began-before-240) first.
+
+When something else is pending, `laravelcrm:update` prints how many and still exits 0. The exceptions
+are the tables and columns it needs itself: `users`, your database `cache` table, `roles` if you have
+a `create_permission_tables` of your own that has not run, `xero_tokens` if you have a
+`create_xero_tokens_table` of your own that has not run, and `roles.team_id` if you turn on teams.
+If one of those is missing, it names it and stops. Run `migrate` first in such a deploy.
+
+### Customisations are left alone
+
+The command also stops rewriting migrations that have already run, granting your own permissions to
+CRM roles, handing back permissions you removed from a role, and bringing back lookup rows you
+changed. See [What `laravelcrm:update` leaves alone](#what-laravelcrmupdate-leaves-alone).
+
+The update does not undo what earlier releases did. If your app has its own permissions, check
+whether the Owner and Admin roles hold any they should not: every earlier update granted them all.
+**On a teams install, check each team's roles as well.** They were copied from the global ones, and
+whoever creates a team becomes its Owner. New teams now get CRM permissions only. To list the roles
+concerned, run `php artisan tinker` and then:
+
+```php
+Spatie\Permission\Models\Role::where('crm_role', 1)->whereHas('permissions', fn ($q) => $q->where('crm_permission', 0))->get();
+```
+
+You may see a list of published migrations that differ from this release's. That is expected on an
+install that has been through several releases, and there is nothing to do, unless the install began
+before 2.4.0: its files cannot build a correct new database, so see
+[Building a new database when the install began before 2.4.0](#building-a-new-database-when-the-install-began-before-240).
+If it lists *second copies* of CRM migrations, delete those files: `php artisan migrate` would try to
+run them again.
+
+If it lists CRM migrations that ran *from files that are no longer in `database/migrations`*, do not
+just delete them. It happens when the files this database ran were never committed, and copies with
+other dates were committed later. A new database may have only those copies to run, and without them
+`migrate` and the update can finish without an error and leave columns out. Run
+`php artisan schema:dump` on this up-to-date database, commit the dump, then delete the files. A new
+database then loads the dump, which
+[does not have the default templates](#building-a-new-database-when-the-install-began-before-240).
+
+With either list, go one database at a time, because each may have run different files. Do what the
+update says on the first, and commit the result with any dump. On the next one, run
+`laravelcrm:update` before `migrate`, and do what it says there. Run it by hand: a deploy script that
+runs `migrate` straight after it would run the copies.
+
+If the install began on 1.x, neither list is complete: see
+[Copies of files that only 1.x published](#copies-of-files-that-only-1x-published) before you run
+`migrate`.
+
+If you have put something before the names of CRM migrations, such as `crm_`, the update still knows
+the ones that have run. If any has not run yet on this database, run `php artisan migrate` **before**
+`laravelcrm:update`: your version then runs, and the CRM's is not published.
+
+Neither holds for a renamed migration that is one of the
+[six whose names do not mention the CRM](#what-laravelcrmupdate-leaves-alone), if you have also edited
+it. The update goes by the code of those, cannot tell that yours has run, and publishes the
+CRM's copy on every database, whichever command you run first. See the two cases below.
+
+If you run the update first, it may take such a file for your own: one you have also edited, or one of
+those six. It then publishes the CRM's copy next to yours. Where your `users` table exists it runs the
+copy straight away. On an empty database it stops and asks for `migrate`, which runs both files.
+
+What to do depends on what you then see. Each fix is for one database: do it on every database
+where the same thing happens.
+
+**`migrate` fails on one of the two files, because its table or column is already there.**
+
+1. Keep **your** file and delete the copy the update published. Do not commit the copy: your other
+   databases have run your file, and `migrate` there would run the copy and fail.
+2. If it was your file that failed, add its name, without `.php`, to the `migrations` table.
+3. If it was your file that failed and you had edited it, this database was built without your
+   changes. Make them by hand, or build the database again and run `migrate` before the update. With
+   one of the three named in the next case, the update then stops as described there.
+
+Three of the six check before they change anything: `create_permission_tables`,
+`add_fields_to_roles_permissions_tables` and `add_mailing_list_to_users_table`. With those nothing
+fails and both files run. Delete the copy all the same, and do not commit it: on a new database it
+can run before yours, which then finds the table or column there and does nothing. If you had edited
+yours, check that this database has your changes. Where the copy ran first it does not, so make them
+by hand.
+
+**`laravelcrm:update` stops, because the table or column is already there.** This is one of the
+other three of the six: `create_devices_table`, `create_xero_tokens_table` or
+`add_team_id_to_xero_tokens_table`. One that has run under a longer name is known only while its
+file is still there with its code unchanged. If you have edited or deleted the file, the update
+publishes the CRM's copy and tries to run it.
+
+1. Add the name of the file that failed, without `.php`, to your `migrations` table and run the
+   update again.
+2. If your own file is still there, delete the published one and do not commit it. Otherwise
+   `migrate` on a new database runs both files and fails on the second.
+3. If you deleted your own file, keep the published one and commit it: new databases need it. If
+   `schema:dump --prune` deleted it, also run `php artisan schema:dump` again once the update
+   succeeds, and commit the new dump. The old one has the table but not this name, so `migrate` on a
+   new database would fail. On each other database that ran your file, or the CRM's under another
+   date, add the same name to its `migrations` table before the next `migrate` or update. Either would
+   fail on it there.
+
+#### Copies of files that only 1.x published
+
+This release has no copy of the twelve files named in step 3 of
+[Building a new database when the install began before 2.4.0](#building-a-new-database-when-the-install-began-before-240),
+so the update counts second copies of them as *other pending migrations* and tells you to run
+`migrate`. Do not run it yet: it would fail, also on a new database built from a dump. Run
+`php artisan migrate:status --pending`. If it shows one of the twelve names, look for that name in this
+database's `migrations` table:
+
+- **It is there with another date:** the file is a second copy. Delete it before you commit.
+- **It is not there:** if you or a package you installed yourself added the file, keep it. Otherwise it
+  is a 1.x file that this database never needed: delete it. A name with `laravel_crm` in it is never
+  your own.
+
+`add_teams_fields` is the exception: keep a pending one if it contains `dropUnique`, whatever its date.
+If it does not, it is the old 1.x copy: delete it. When you turn on teams,
+`php artisan permission:setup-teams` creates the right one.
+
+### Users with no current team
+
+With `LARAVEL_CRM_TEAMS` on, a user who has CRM access but no current team now sees no CRM records.
+That is a user whose team was deleted, or who was removed from it. Before, nothing limited them to a
+team, so the dashboard, which needs no permission, showed them the data of every team. **With an
+`X-Team-ID` header the API also let them read, change and delete a record of any other team, if they
+knew its UUID.** If you have had such users, check for changes they should not have made.
+
+If a user reports an empty CRM, or pages that return a 403, give them a current team, and a role in it.
+API tokens of such a user work as before with an `X-Team-ID` header, but only for the records of that
+team. Records that belong to no team, from before you turned teams on, are hidden from them as well.
+
+A CRM page that is still open after its user signs out or loses CRM access now stops answering as well.
+Livewire's updates did not check either, so a saved request from the dashboard went on returning data,
+even to a guest. If the CRM has a domain or subdomain of its own, so did requests from every other CRM
+page when sent to another hostname of the app. That was a flaw in Livewire, and the
+[new minimum version](#livewire-3812-or-449) closes it.
+
+If your app calls `Livewire::setPersistentMiddleware()`, which replaces the list, add
+`VentureDrake\LaravelCrm\Http\Middleware\Authenticate` and `HasCrmAccess` from the same namespace.
+
+The rule for users with no team also applies to your own code while such a user is signed in. To read
+across teams there, use the model's `allTeams()` query, for example
+`Lead::query()->allTeams()->get()`.
+
+### `X-Team-ID` in the API
+
+**Security.** With teams on, the API read the `X-Team-ID` header too late. It had already loaded the
+user's roles, and looked up the record in the URL, in the user's own current team. So:
+
+- A user who owns their current team had an Owner's rights in every other team they are a member of,
+  whatever their role there.
+- A record of the user's current team could be read, changed and deleted with the rights the user
+  has in the team of the header.
+
+The header's team now applies to the whole request: the roles, the record in the URL, and the Xero
+account. **A request that names one team in the header and a record of another now gets a 404.** It
+returned the record before. Send the header of the team that the record belongs to, or no header for
+the user's current team.
+
+If members of several teams have API tokens, check for changes they should not have been able to make.
+
+### Records that an earlier update moved to a team's pipeline
+
+When the update moved a team's records to the team's own pipeline stages, it left them on the shared
+pipeline, which the team cannot see. Marking such a deal as won, lost or pending then cleared its
+stage. The update now moves the pipeline as well.
+
+If an earlier release has already run this on your teams install, run it once more:
+
+```bash
+php artisan tinker --execute="app('laravel-crm.settings')->setInstallWide('db_update_1201', 0);"
+php artisan laravelcrm:update --force
+```
+
+### Livewire 3.8.12 or 4.4.9
+
+The package now requires `livewire/livewire` `^3.8.12|^4.4.9` (it was `^3.8.6|^4.4.8`), for the security
+fix [GHSA-vw9g-2c4c-g767](https://github.com/livewire/livewire/security/advisories/GHSA-vw9g-2c4c-g767).
+If Composer has locked a lower version, update both:
+
+```bash
+composer update venturedrake/laravel-crm livewire/livewire
+```
+
+A page that was opened before the deploy has to be reloaded: until then its updates get a 404. That
+goes for the Livewire pages of your own app as well.
+
+### Xero
+
+- **Connecting and disconnecting Xero now needs the `edit crm settings` permission.** Any CRM user could
+  open those two addresses before. The page itself still opens for everyone, without the buttons.
+- **With teams on, a user with no current team no longer uses another team's Xero account.** They were
+  given the first one there was, and could disconnect it.
+- **API requests with an `X-Team-ID` header now use the Xero account of that team.** They used the one of
+  the user's current team, so a product created for one team could be sent to the Xero of another. If
+  you use the API that way, check both accounts. See [`X-Team-ID` in the API](#x-team-id-in-the-api).
+
+If you published the view `livewire/settings/integrations/xero/xero-connect.blade.php`, it still works,
+but shows the buttons to everyone.
+
+### A CRM domain together with teams
+
+With `LARAVEL_CRM_ROUTE_DOMAIN` or `LARAVEL_CRM_ROUTE_SUBDOMAIN` set, the middleware that selects a team's
+roles and its Xero account was left out of web pages. Anything another package had added to the `web`
+group was dropped with it. Both now run.
+
+### Permissions an earlier update did not hand out
+
+Up to 2.7.9 an update could create a release's new permissions and then fail to grant them:
+
+- **A permission of your own on another guard** stopped the update with *"The given role or
+  permission should use guard…"*, before any role was given the new permissions.
+- **A team role with an edited description** stopped the copy to the teams with only a warning,
+  *"Could not run laravelcrm:permissions"*. The teams after it got nothing.
+
+This update repairs the first for every role, and the second for every team that got nothing. One
+case cannot be told apart from permissions a team removed on purpose: the team whose description was
+edited may have the new permissions on its Owner role but not on the roles after it. The same goes for
+a team whose creation was cut off part-way, by a timeout for example: one of its roles may hold only
+some of its permissions. **If you saw that warning, or have such a team, run
+`php artisan laravelcrm:permissions` once.** It copies every CRM permission the global roles hold, so it
+also gives back what teams have removed. New teams now get all of their roles or none, and the next
+update fills in a team that got none.
+
+### Teams installs with their own Team model
+
+The CRM used to look for existing teams only through `App\Models\Team` and `App\Team`. With a model
+anywhere else, existing teams got no pipelines or lookup rows, and the step was marked as done. It
+now uses `LARAVEL_CRM_HOST_TEAM_MODEL`, then the user model's `currentTeam()` relation, then its
+`ownedTeams()` relation, then those two classes. `currentTeam()` comes first because the CRM shows a
+user the records of their current team. A setting that names an abstract class, or one that is not
+an Eloquent model, is ignored. Teams that missed the step get it on the next update, and new teams
+get their roles, pipelines and lookup rows when they are created. As with the original step, records
+of those teams are
+[moved to the team's own pipeline stages](#the-per-team-backfill-rewrites-pipeline_stage_id-on-seven-tables).
+
+**If your application gives each new team its own roles**, check their names against the CRM's: Owner,
+Admin, Manager and Employee. A role of yours that exists when the CRM's own `created` hook runs is
+kept, and that team does not get the CRM's role of the same name. Hooks in the model itself
+(`booted()`, `#[ObservedBy]`, `$dispatchesEvents`) run before the CRM's. If your model is
+`App\Models\Team` or `App\Team`, hooks registered in a service provider (`Team::observe()`,
+`Team::created()`) run after it, as does anything after `Team::create()` has returned. The CRM's roles
+are already there by then: rename yours, or a role with the same name will fail as a duplicate.
+
+**If your model's `created` hooks add a CRM pipeline with stages**, it is kept as it is. The default
+stages used to be mixed in. Give a deal pipeline the stages Closed Won, Closed Lost and Pending, or a
+deal that is won, lost or reopened has no stage. To have the defaults and stages of your own, add yours
+after `Team::create()` has returned. This is about hooks that run before the CRM's, as above. A hook
+that runs after it finds the default pipelines in place, and should add its stages to those.
+
+**If your tenants are not `App\Models\Team` but your app has a model of that name**, creating one no
+longer gives it CRM roles and data. It used to, under the id of a tenant it had nothing to do with, and
+made whoever created it an Owner of that tenant. The CRM has to know your Team model for this: set
+`LARAVEL_CRM_HOST_TEAM_MODEL` if your user model has neither a `currentTeam()` nor an `ownedTeams()`
+relation. Without one of the three, the CRM still takes `App\Models\Team` for your tenants. Then check
+who holds the Owner role of each tenant, because roles already given are not taken away.
+
+If no model is found, the command says so and the step stays pending, also on installs where an
+earlier release marked it as done. Set `LARAVEL_CRM_HOST_TEAM_MODEL` and run it again. The same happens
+if your teams table cannot be read yet because its migration is still pending: the update finishes,
+and the next one after `migrate` does the step.
+
+---
 
 ## 2.7.9
 
@@ -853,7 +1319,7 @@ marker, and without it the system check reports the database as behind the code.
 
 One migration you have already published is fixed in place:
 `add_extra_fields_to_laravel_crm_organizations_table` now adds and drops only the columns it needs
-to. `laravelcrm:update` re-publishes it over your copy, and because the file name stays the same, a
+to. `laravelcrm:update` replaces your copy only if it has not run yet (up to 2.7.9 it always did). A
 migration that has already run does not run again.
 
 ### New config keys
@@ -998,9 +1464,15 @@ If you are still on CRM 1.x, upgrade directly to 2.6.0 and do **not** run 2.5.0'
 1. Take a full database backup.
 2. `composer require venturedrake/laravel-crm:^2.6.0`
 3. `php artisan laravelcrm:v2 --force`
+4. `php artisan migrate --force`, for your application's own pending migrations. Releases after 2.7.9
+   no longer run those in step 3
 
 Do not run `php artisan migrate` or `php artisan laravelcrm:update` before step 3. `laravelcrm:v2`
 renames the v1 tables first and then runs `laravelcrm:update` itself.
+
+Afterwards, your migration files need
+[a one-time fix](#building-a-new-database-when-the-install-began-before-240) before
+they can build a new database.
 
 #### `laravelcrm:v2 --force`
 
@@ -1255,7 +1727,7 @@ between the two deploys, and the integration stops syncing in that window withou
 
 **Nothing errors when it is missing — it goes quiet.** Every entry point now gates on
 `XeroIntegration::installed()`, so with the package absent the `XeroToken` observer is never
-registered, `XeroTenant` is never pushed onto the `web` or `crm-api` middleware groups,
+registered, `XeroTenant` is never pushed onto a middleware group,
 `Product` / `Invoice` / `PurchaseOrder` sync becomes a no-op, and `php artisan laravelcrm:xero`
 exits non-zero with the install command instead of a fatal error. There is no banner and no failed
 job. The one visible sign is **Settings → Integrations → Xero**, where the "Connect to Xero" button
@@ -1674,12 +2146,13 @@ What it does, precisely:
   where they are.
 - **A stage name with no per-team counterpart is left alone.** Nothing is nulled out and
   nothing errors — the record keeps pointing at the global stage. If you renamed stages per
-  team, add or rename the missing stage first and re-run, otherwise those records stay on the
-  global pipeline.
+  team, add or rename the missing stage first and re-run, otherwise those records keep the
+  global stage. Later releases move them to the team's pipeline all the same: see
+  [Records that an earlier update moved to a team's pipeline](#records-that-an-earlier-update-moved-to-a-teams-pipeline).
 - **There is no `down()`.** This is a data migration, not a schema one, so rolling the package
   back does not put the ids back. Restore from a backup if you need to reverse it.
-- **It is safe to re-run.** The lookup copy upserts on the team plus the row's own name, and
-  the re-point matches on `pipeline_stage_id = <global id>`, which the first run has already
+- **It is safe to re-run.** The lookup copy skips a table or pipeline the team already has rows
+  in, and the re-point matches on `pipeline_stage_id = <global id>`, which the first run has already
   replaced. Running `laravelcrm:update` (or `laravelcrm:v2`) twice adds no duplicate labels,
   tax rates, industries, types or pipelines, and re-migrates nothing.
 
@@ -1796,29 +2269,41 @@ not enforced. They matter now. The six families most commonly missing on long-li
 | `crm activities` | Activity timeline |
 
 If the permission row does not exist, no role holds it, and every action it gates will `403` —
-**including for Owner and Admin**, because those roles are granted `Permission::all()` *as it
-existed at the moment they were seeded*.
+**including for Owner and Admin**, because those roles are granted the CRM permissions *that
+exist at the moment they are seeded*.
 
 **Run this before you deploy:**
 
 ```bash
-# 1. Creates any missing permission rows and re-grants them to the stock roles.
+# 1. Creates any missing permission rows and grants the new ones to the stock roles.
 php artisan laravelcrm:update
 
 # …or, to re-run only the seeder without also migrating:
 php artisan db:seed --class="VentureDrake\LaravelCrm\Database\Seeders\LaravelCrmTablesSeeder" --force
 
 # 2. Multi-tenant (laravel-crm.teams = true) installs ONLY — run after step 1.
-#    laravelcrm:update now runs this for you; it is listed here so you can run it
-#    on its own, and so the ordering is explicit.
+#    laravelcrm:update hands new permissions on to the teams for you. Run by hand,
+#    this copies every CRM permission the global roles hold, including what a team removed.
 php artisan laravelcrm:permissions
 ```
 
 **Step 1 is the step that fixes missing permissions, and it is safe to re-run.** Every permission
-is created with `Permission::firstOrCreate(...)` and every role with
-`Role::firstOrCreate(...)->givePermissionTo(...)`, so existing rows are matched rather than
-duplicated and existing grants are additive. Re-seeding revokes nothing and does not touch custom
-roles.
+and role is created with `firstOrCreate(...)`, so existing rows are matched rather than duplicated.
+Re-seeding revokes nothing and does not touch custom roles. Existing Admin, Manager and Employee
+roles are granted only the permissions that no CRM role held yet, so one you removed from them is not
+handed back. To give one back, use the role's edit page. That page does not save Admin, or a role that
+has users, so for those use `php artisan tinker`:
+
+```php
+Spatie\Permission\Models\Role::where(['name' => 'Admin', 'crm_role' => 1])->first()->givePermissionTo('view crm monitors');
+```
+
+With teams on, each team has an Admin role too, so ask for the global one, then copy the permission to
+the teams with `php artisan laravelcrm:permissions`:
+
+```php
+Spatie\Permission\Models\Role::where(['name' => 'Admin', 'crm_role' => 1])->whereNull('team_id')->first()->givePermissionTo('view crm monitors');
+```
 
 **`php artisan laravelcrm:permissions` is not a substitute for step 1.** Despite the name it
 creates no permissions — it copies the global CRM roles and their *existing* grants down to each
@@ -1906,11 +2391,9 @@ already handle this for the shipped views.
 
 Verified against `database/seeders/LaravelCrmTablesSeeder.php`:
 
-- **Owner and Admin lose nothing.** Both are granted `Permission::all()`
-  ([`LaravelCrmTablesSeeder.php:569-570`](../database/seeders/LaravelCrmTablesSeeder.php#L569-L570)
-  and [`:578-579`](../database/seeders/LaravelCrmTablesSeeder.php#L578-L579)), so they satisfy
-  every new guard — provided the permission rows exist, which is exactly what step 1 above
-  guarantees.
+- **Owner and Admin lose nothing.** Both are granted every CRM permission, so they satisfy every new
+  guard — provided the permission rows exist, which is exactly what step 1 above guarantees. If you
+  have removed permissions from Admin yourself, they stay removed.
 - **Manager and Employee lose nothing on the core entities.** Both hold
   `create` / `view` / `edit` / `delete` on leads, deals, quotes, orders, invoices, deliveries,
   purchase orders, people, organizations, contacts, activities, tasks, notes, calls, meetings,

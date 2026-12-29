@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
 use VentureDrake\LaravelCrm\LaravelCrmServiceProvider;
 use VentureDrake\LaravelCrm\Models\Permission;
-use VentureDrake\LaravelCrm\Observers\TeamObserver;
 use VentureDrake\LaravelCrm\Services\SettingService;
+use VentureDrake\LaravelCrm\Support\HostTeams;
 
 class LaravelCrmV2 extends Command
 {
@@ -193,25 +193,18 @@ class LaravelCrmV2 extends Command
         // upgrade. Unconditionally back-fill per-team CRM lookup data + pipelines
         // for every pre-existing team so v2 upgraders end up in the same state as
         // update-command users. No db_update_1201 marker guard is used — both
-        // helpers are idempotent (seedCrmDataForTeam upserts every block on
-        // team_id + the row's natural key, and repointCrmRecordsToTeamPipelines
-        // is a no-op once records already point at per-team stages), so
+        // helpers are idempotent (seedCrmDataForTeam leaves a table the team
+        // already has rows in alone, and repointCrmRecordsToTeamPipelines is a no-op once records already point at per-team stages), so
         // re-running laravelcrm:v2 does not duplicate rows or re-migrate
         // already-migrated records.
-        if (config('permission.teams')) {
-            $teamClass = class_exists('App\Models\Team')
-                ? 'App\Models\Team'
-                : (class_exists('App\Team') ? 'App\Team' : null);
+        if (config('laravel-crm.teams')) {
+            $this->info('Backfilling per-team CRM data for existing teams...');
 
-            if ($teamClass !== null) {
-                $this->info('Backfilling per-team CRM data for existing teams...');
-
-                foreach ($teamClass::all() as $team) {
-                    TeamObserver::seedCrmDataForTeam($team->id);
-                    TeamObserver::repointCrmRecordsToTeamPipelines($team->id);
-                }
+            if ($problem = HostTeams::problem()) {
+                $this->warn($problem);
+                $this->warn('Then run "php artisan laravelcrm:update" to give existing teams their CRM data.');
             } else {
-                $this->warn('Teams enabled but no Team model found at App\Models\Team or App\Team. Skipping per-team backfill.');
+                HostTeams::backfill();
             }
         }
 
@@ -463,7 +456,7 @@ class LaravelCrmV2 extends Command
             ->values();
 
         foreach (self::RENAMED_MIGRATIONS as $v1 => $v2) {
-            $v1Migration = $ran->first(fn ($name) => preg_match('/^\d{4}_\d{2}_\d{2}_\d{6}_'.preg_quote($v1, '/').'$/', $name));
+            $v1Migration = $ran->first(fn ($name) => preg_match('/^\d{4}_\d{2}_\d{2}_\d{5,6}_'.preg_quote($v1, '/').'$/', $name));
 
             if ($v1Migration === null || $ran->contains(fn ($name) => str_ends_with($name, '_'.$v2))) {
                 continue;

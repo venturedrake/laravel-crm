@@ -3,7 +3,6 @@
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -15,6 +14,7 @@ use VentureDrake\LaravelCrm\Console\LaravelCrmV2;
 use VentureDrake\LaravelCrm\LaravelCrmServiceProvider;
 use VentureDrake\LaravelCrm\Models\Permission;
 use VentureDrake\LaravelCrm\Services\SystemCheckService;
+use VentureDrake\LaravelCrm\Tests\Stubs\HostTeam;
 use VentureDrake\LaravelCrm\Tests\Stubs\V1Schema;
 
 /**
@@ -464,33 +464,39 @@ test('v2 upgrade refuses to run unattended without --force', function () {
 test('v2 upgrade fails when the nested laravelcrm:update fails', function () {
     seedV1Data();
 
-    $path = sys_get_temp_dir().DIRECTORY_SEPARATOR.'crm-failing-migration-'.uniqid();
-    mkdir($path);
-    file_put_contents($path.'/2099_01_01_000000_fail_the_crm_v2_upgrade.php', <<<'PHP'
-        <?php
+    // A CRM migration has to be the one that fails: laravelcrm:update does not
+    // run any others. This one creates a table that is already there.
+    Schema::create('crm_monitors', fn (Blueprint $table) => $table->id());
 
-        use Illuminate\Database\Migrations\Migration;
+    $this->artisan('laravelcrm:v2', ['--force' => true])
+        ->expectsOutputToContain('already exists')
+        ->expectsOutputToContain('laravelcrm:update did not finish')
+        ->doesntExpectOutputToContain('now updated to version 2')
+        ->assertExitCode(1);
+});
 
-        return new class extends Migration
-        {
-            public function up(): void
-            {
-                throw new RuntimeException('Simulated migration failure');
-            }
-        };
-        PHP);
+test('v2 upgrade finishes when the teams table is still to be created', function () {
+    seedV1Data();
+    config(['laravel-crm.teams' => true, 'laravel-crm.host_team_model' => HostTeam::class]);
+    Schema::table('roles', fn (Blueprint $table) => $table->unsignedBigInteger('team_id')->nullable());
+    Schema::dropIfExists('teams');
 
-    app('migrator')->path($path);
+    $this->artisan('laravelcrm:v2', ['--force' => true])
+        ->expectsOutputToContain('Your teams could not be read')
+        ->expectsOutputToContain('Laravel CRM is now updated to version 2.')
+        ->assertExitCode(0);
 
-    try {
-        $this->artisan('laravelcrm:v2', ['--force' => true])
-            ->expectsOutputToContain('Simulated migration failure')
-            ->expectsOutputToContain('laravelcrm:update did not finish')
-            ->doesntExpectOutputToContain('now updated to version 2')
-            ->assertExitCode(1);
-    } finally {
-        (new Filesystem)->deleteDirectory($path);
-    }
+    // The host's own migration, run by `migrate` afterwards.
+    Schema::create('teams', function (Blueprint $table) {
+        $table->id();
+        $table->string('name');
+        $table->timestamps();
+    });
+    $team = DB::table('teams')->insertGetId(['name' => 'Acme']);
+
+    $this->artisan('laravelcrm:update', ['--force' => true])->assertExitCode(0);
+
+    expect(DB::table('crm_pipelines')->where('team_id', $team)->count())->toBeGreaterThan(0);
 });
 
 // --------------------------------------------------------------------

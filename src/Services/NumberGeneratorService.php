@@ -4,6 +4,7 @@ namespace VentureDrake\LaravelCrm\Services;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
+use VentureDrake\LaravelCrm\Scopes\BelongsToTeamsScope;
 
 /**
  * Generates the next sequential `number` value for a CRM model in a
@@ -38,6 +39,13 @@ class NumberGeneratorService
 
                 if (method_exists($modelClass, 'bootSoftDeletes')) {
                     $query->withTrashed();
+                }
+
+                // This user sees no records at all, and the counter is shared:
+                // starting again at $startAt would give the next team numbers
+                // it has already used.
+                if (auth()->hasUser() && BelongsToTeamsScope::hidesEveryTeam(auth()->user())) {
+                    $query->withoutGlobalScope(BelongsToTeamsScope::class);
                 }
 
                 $last = $query->orderBy('number', 'DESC')->first();

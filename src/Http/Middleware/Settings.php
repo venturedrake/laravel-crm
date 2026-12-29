@@ -53,6 +53,14 @@ class Settings
             return $next($request);
         }
 
+        // Nothing to seed for a user with no team. They cannot see any team's
+        // rows, so every default would be inserted again without a team. The
+        // console reads all rows and the last wins, so its timezone and
+        // currency would go back to the defaults.
+        if (BelongsToTeamsScope::hidesEveryTeam(auth()->user())) {
+            return $next($request);
+        }
+
         if (Schema::hasTable(config('laravel-crm.db_table_prefix').'settings')) {
             Setting::updateOrCreate([
                 'name' => 'app_name',

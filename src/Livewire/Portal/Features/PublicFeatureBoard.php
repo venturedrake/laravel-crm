@@ -10,6 +10,7 @@ use Livewire\Component;
 use Livewire\WithPagination;
 use VentureDrake\LaravelCrm\Models\Feature;
 use VentureDrake\LaravelCrm\Models\FeatureStatus;
+use VentureDrake\LaravelCrm\Scopes\BelongsToTeamsScope;
 use VentureDrake\LaravelCrm\Support\PortalTeam;
 
 class PublicFeatureBoard extends Component
@@ -58,7 +59,8 @@ class PublicFeatureBoard extends Component
         $query = Feature::query()
             ->withoutGlobalScopes()
             ->public()
-            ->with('status')
+            // Unscoped like the features: the visitor may be in another team.
+            ->with(['status' => fn ($q) => $q->withoutGlobalScope(BelongsToTeamsScope::class)])
             ->when(config('laravel-crm.teams'), function ($q) use ($portalTeamId) {
                 if ($portalTeamId === null) {
                     $q->whereRaw('1 = 0');

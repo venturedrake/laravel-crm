@@ -2,12 +2,13 @@
 
 namespace VentureDrake\LaravelCrm\Http\Controllers;
 
-use App\Models\Team;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\PermissionRegistrar;
+use VentureDrake\LaravelCrm\Support\HostTeams;
 
 class HostTeamController extends Controller
 {
@@ -23,21 +24,36 @@ class HostTeamController extends Controller
         ]);
 
         $user = $request->user();
-        $teamClass = $this->resolveHostTeamModel($user);
+        $teamClass = HostTeams::model($user);
 
         if (! $teamClass) {
             abort(404);
         }
 
-        if (method_exists($user, 'ownedTeams')) {
-            $team = $user->ownedTeams()->create($this->buildAttributes($teamClass, $data['name']));
+        $ownedTeams = method_exists($user, 'ownedTeams') ? $user->ownedTeams() : null;
+
+        // Only when these are the teams the CRM uses. A host may keep something
+        // else under that name, such as memberships, and the id of one of those
+        // would be stored below as the user's current team: another tenant's.
+        if ($ownedTeams instanceof Relation && HostTeams::isTeam($ownedTeams->getRelated(), $teamClass)) {
+            $team = $ownedTeams->create($this->buildAttributes($teamClass, $data['name']));
         } else {
             $attributes = $this->buildAttributes($teamClass, $data['name']);
             $ownerColumn = $this->ownerColumn($teamClass);
             if ($ownerColumn) {
                 $attributes[$ownerColumn] = $user->id;
             }
-            $team = $teamClass::create($attributes);
+            $team = new $teamClass;
+
+            // The model's create() where it keeps every value: a host may have
+            // one of its own, which adds a membership say. The owner column is
+            // often left out of $fillable, because a relation such as
+            // ownedTeams() sets it, and create() would drop it.
+            if (collect($attributes)->keys()->every(fn (string $column) => $team->isFillable($column))) {
+                $team = $teamClass::create($attributes);
+            } else {
+                $team->forceFill($attributes)->save();
+            }
         }
 
         if (method_exists($user, 'switchTeam')) {
@@ -55,26 +71,6 @@ class HostTeamController extends Controller
         app('laravel-crm.settings')->forgetCache();
 
         return redirect()->route('laravel-crm.dashboard');
-    }
-
-    protected function resolveHostTeamModel($user): ?string
-    {
-        $configured = config('laravel-crm.host_team_model');
-        if ($configured && class_exists($configured)) {
-            return $configured;
-        }
-
-        if (method_exists($user, 'ownedTeams')) {
-            $related = $user->ownedTeams()->getRelated();
-
-            return get_class($related);
-        }
-
-        if (class_exists(Team::class)) {
-            return Team::class;
-        }
-
-        return null;
     }
 
     protected function buildAttributes(string $teamClass, string $name): array

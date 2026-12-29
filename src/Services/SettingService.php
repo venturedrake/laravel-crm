@@ -341,7 +341,7 @@ class SettingService
         // Checked before appliesToRequest(), because the override exists
         // precisely for the requests the scope stands down on — an anonymous
         // portal page. Asking the scope first would file that request's map
-        // under the unsuffixed key every teamless reader shares, which is the
+        // under the unsuffixed key guests and the console share, which is the
         // leak the override is closing. `.team.{id}` deliberately collides
         // with the key an authenticated member of the same team produces:
         // query() restates the scope's condition, so both hold the same rows.
@@ -361,14 +361,20 @@ class SettingService
             // pin the service before rendering anything, so this only catches
             // a read that beat them to it — the view composer on an abort(401)
             // error page, say. Those get a key of their own so an all-teams
-            // map can never land on the one console commands, queued jobs and
-            // teamless users read from.
+            // map can never land on the one console commands and queued jobs
+            // read from.
             return BelongsToTeamsScope::signedDocumentRequest() ? $key.'.portal' : $key;
         }
 
-        $teamId = auth()->user()->currentTeam->id ?? null;
+        $user = auth()->user();
 
-        return $teamId ? $key.'.team.'.$teamId : $key;
+        if ($teamId = $user->currentTeam->id ?? null) {
+            return $key.'.team.'.$teamId;
+        }
+
+        // Not the unsuffixed key: guests and console commands fill that one
+        // with every team's rows. Nor `.team.none`, which has global rows only.
+        return BelongsToTeamsScope::hidesEveryTeam($user) ? $key.'.no-team' : $key;
     }
 
     /**

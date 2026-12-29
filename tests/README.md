@@ -50,6 +50,8 @@ tests/
     Helpers/SelectOptionsHelperTest.php
     Models/                    ← model + observer behavior
     Services/                  ← business-logic service tests
+  Update/                      ← real laravelcrm:update runs in a scratch database path
+  Upgrade/                     ← real laravelcrm:v2 runs on a v1-shaped database
 ```
 
 ## What is covered

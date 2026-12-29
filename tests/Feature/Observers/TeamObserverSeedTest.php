@@ -91,6 +91,47 @@ test('re-running does not re-key an already-copied label', function () {
     expect(DB::table('crm_labels')->where('team_id', 42)->value('external_id'))->toBe($externalId);
 });
 
+test('re-running does not undo what the team changed', function () {
+    seedGlobalLookups();
+    seedGlobalLookups('Second');
+
+    TeamObserver::seedCrmDataForTeam(42);
+
+    DB::table('crm_labels')->where(['team_id' => 42, 'name' => 'Standard'])->update(['hex' => '00ff00']);
+    DB::table('crm_tax_rates')->where(['team_id' => 42, 'name' => 'Standard'])->update(['rate' => 25]);
+    DB::table('crm_industries')->where(['team_id' => 42, 'name' => 'Standard'])->update(['name' => 'Renamed']);
+    DB::table('crm_contact_types')->where(['team_id' => 42, 'name' => 'Standard'])->delete();
+
+    TeamObserver::seedCrmDataForTeam(42);
+
+    expect(DB::table('crm_labels')->where(['team_id' => 42, 'name' => 'Standard'])->value('hex'))->toBe('00ff00')
+        ->and(DB::table('crm_tax_rates')->where(['team_id' => 42, 'name' => 'Standard'])->value('rate'))->toEqual(25)
+        ->and(DB::table('crm_industries')->where('team_id', 42)->pluck('name')->all())->toBe(['Renamed', 'Second'])
+        ->and(DB::table('crm_contact_types')->where('team_id', 42)->pluck('name')->all())->toBe(['Second']);
+});
+
+test('each copied stage stays with its own pipeline when two share a model', function () {
+    foreach (['Inbound', 'Outbound'] as $name) {
+        $id = DB::table('crm_pipelines')->insertGetId([
+            'external_id' => (string) Uuid::uuid4(), 'name' => $name, 'model' => Lead::class,
+        ]);
+        DB::table('crm_pipeline_stages')->insert([
+            'external_id' => (string) Uuid::uuid4(), 'name' => $name.' stage', 'pipeline_id' => $id, 'order' => 0,
+        ]);
+    }
+
+    TeamObserver::seedCrmDataForTeam(42);
+
+    $stages = DB::table('crm_pipeline_stages')
+        ->join('crm_pipelines', 'crm_pipelines.id', '=', 'crm_pipeline_stages.pipeline_id')
+        ->where('crm_pipelines.team_id', 42)
+        ->select('crm_pipelines.name as pipeline', 'crm_pipeline_stages.name as stage')
+        ->pluck('stage', 'pipeline')
+        ->all();
+
+    expect($stages)->toBe(['Inbound' => 'Inbound stage', 'Outbound' => 'Outbound stage']);
+});
+
 test('leaves the global rows and other teams alone', function () {
     seedGlobalLookups();
 

@@ -26,8 +26,8 @@ use VentureDrake\LaravelCrm\Tests\Stubs\User;
  * silently drift away from what actually ships:
  *
  *   1. Each seeded role's permission set is parsed out of LaravelCrmTablesSeeder --
- *      Owner and Admin receive Permission::all(), Manager and Employee receive
- *      explicit givePermissionTo([...]) lists.
+ *      Owner and Admin receive every CRM permission, Manager and Employee receive
+ *      the explicit lists passed to seedRole().
  *   2. The permission string each policy method checks is parsed out of the policy
  *      itself. This matters because the mapping is not always the obvious one --
  *      PipelineStagePolicy checks 'crm pipelines', FieldGroupPolicy checks
@@ -63,8 +63,7 @@ function smokeSeederSource(): string
 }
 
 /**
- * Every permission the seeder creates. This is exactly what Owner and Admin receive,
- * since both are granted Permission::all().
+ * Every permission the seeder creates. This is exactly what Owner and Admin receive.
  */
 function smokeAllSeededPermissions(): array
 {
@@ -78,17 +77,15 @@ function smokeAllSeededPermissions(): array
 }
 
 /**
- * The explicit permission list a named role is granted via givePermissionTo([...]).
+ * The explicit permission list a named role is seeded with.
  */
 function smokeRolePermissionList(string $role): array
 {
     $src = smokeSeederSource();
 
-    // Anchor on the role's own firstOrCreate block, then take the givePermissionTo
-    // array that immediately follows it.
-    $pattern = "/'name' => '".preg_quote($role, '/')."'.*?givePermissionTo\(\[(.*?)\]\);/s";
+    $pattern = "/seedRole\('".preg_quote($role, '/')."', \[(.*?)\], /s";
 
-    expect(preg_match($pattern, $src, $m))->toBe(1, "Could not locate the {$role} givePermissionTo block in the seeder");
+    expect(preg_match($pattern, $src, $m))->toBe(1, "Could not locate the {$role} permission list in the seeder");
 
     preg_match_all("/'([^']+)'/", $m[1], $perms);
 

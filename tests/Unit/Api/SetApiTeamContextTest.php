@@ -82,9 +82,18 @@ test('sets currentTeam relation and PermissionRegistrar team id on a valid heade
             return collect([$this->team, (object) ['id' => 99]]);
         }
 
+        public array $unset = [];
+
         public function setRelation($name, $value)
         {
             $this->{$name} = $value;
+
+            return $this;
+        }
+
+        public function unsetRelation($name)
+        {
+            $this->unset[] = $name;
 
             return $this;
         }
@@ -99,4 +108,6 @@ test('sets currentTeam relation and PermissionRegistrar team id on a valid heade
     expect($response->getContent())->toBe('ok');
     expect($user->currentTeam)->toBe($team);
     expect(app(PermissionRegistrar::class)->getPermissionsTeamId())->toBe(7);
+    // What was loaded for the user's own team does not count in this one.
+    expect($user->unset)->toBe(['roles', 'permissions']);
 });

@@ -6,6 +6,14 @@ use Closure;
 use Illuminate\Http\Request;
 use Spatie\Permission\PermissionRegistrar;
 
+/**
+ * Makes the team named in X-Team-ID the user's current team for one request.
+ *
+ * The service provider gives it a place in the middleware priority list before
+ * SubstituteBindings, so the records in the URL are looked up in that team as
+ * well. When they were looked up in the user's own team first, a record of one
+ * team was checked against the user's permissions in the other.
+ */
 class SetApiTeamContext
 {
     public function handle(Request $request, Closure $next)
@@ -36,6 +44,10 @@ class SetApiTeamContext
         }
 
         $user->setRelation('currentTeam', $team);
+
+        // Roles and permissions that were loaded for the user's own team must
+        // not count in this one.
+        $user->unsetRelation('roles')->unsetRelation('permissions');
 
         if (config('laravel-crm.teams')) {
             app(PermissionRegistrar::class)->setPermissionsTeamId($team->id);

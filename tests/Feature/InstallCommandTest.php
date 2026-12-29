@@ -236,7 +236,7 @@ test('install command marks flags after the seeder and the per-team backfill', f
     $source = installCommandSource();
 
     $seeder = strpos($source, 'LaravelCrmTablesSeeder');
-    $backfill = strpos($source, 'repointCrmRecordsToTeamPipelines');
+    $backfill = strpos($source, 'HostTeams::backfill()');
     $marking = strpos($source, 'SystemCheckService::DB_UPDATES');
 
     expect($seeder)->not->toBeFalse()
@@ -244,6 +244,17 @@ test('install command marks flags after the seeder and the per-team backfill', f
         ->and($marking)->not->toBeFalse()
         ->and($marking)->toBeGreaterThan($seeder)
         ->and($marking)->toBeGreaterThan($backfill);
+});
+
+test('install leaves db_update_1201 pending when it skipped the per-team backfill', function () {
+    $source = installCommandSource();
+
+    $marking = strpos($source, '$settingService->setInstallWide($flag, 1);');
+    $skipped = strpos($source, "\$settingService->setInstallWide('db_update_1201', 0);");
+
+    expect($skipped)->not->toBeFalse()
+        ->and($skipped)->toBeGreaterThan($marking)
+        ->and($source)->toContain('if (! $teamsBackfilled)');
 });
 
 test('marking installed db updates leaves every flag at 1', function () {

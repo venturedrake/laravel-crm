@@ -104,18 +104,22 @@ Without it the CRM runs normally and the Xero integration is simply inert: nothi
 
 ```bash
 composer update venturedrake/laravel-crm   # republishes assets and clears caches
-php artisan laravelcrm:update              # migrations, seed data, backfills
+php artisan laravelcrm:update              # the CRM's migrations, seed data, backfills
 ```
 
 The first command is enough on its own only for code. Because the CRM ships database changes, the
 second one is what applies them — `php artisan migrate` alone is not sufficient.
+
+`laravelcrm:update` runs only the CRM's own migrations. Run `php artisan migrate` for your app's.
+It leaves published migrations that have already run, permissions you removed from a role, and lookup
+data you changed as they are.
 
 Two commands, because they need different permissions and run at different times:
 
 | Command | Does | When |
 | --- | --- | --- |
 | `laravelcrm:upgrade` | Republishes assets, prunes stale build output, clears cached config/routes/views. **Never touches the database.** | Automatically, from your app's `post-autoload-dump` composer hook — so `composer install` on a production box does it too |
-| `laravelcrm:update` | Runs `laravelcrm:upgrade`, then migrations, seeders and data backfills. Exits non-zero if any of it fails. | Explicitly, by you or your deploy script |
+| `laravelcrm:update` | Runs `laravelcrm:upgrade`, then the CRM's migrations, seeders and data backfills. Exits non-zero if any of it fails. | Explicitly, by you or your deploy script |
 
 The installer adds the composer hook to your `composer.json` for you. **Installs from before 2.4.0
 need to add it once, by hand:**
@@ -133,9 +137,17 @@ On a production deploy:
 
 ```bash
 composer install --no-dev --optimize-autoloader   # the hook fires laravelcrm:upgrade
-php artisan laravelcrm:update --force             # migrations + backfills, non-interactive
+php artisan laravelcrm:update --force             # the CRM's migrations + backfills, non-interactive
+php artisan migrate --force                       # your app's own migrations
 php artisan config:cache && php artisan route:cache && php artisan view:cache
 ```
+
+On a **new, empty database**, run `php artisan migrate --force` before `laravelcrm:update`. The CRM's
+tables refer to your `users` table, so `laravelcrm:update` stops and says so if it is missing. This
+order needs the CRM's published migrations committed in your `database/migrations`. If they are not, see
+the [upgrade guide](docs/upgrading.md#how-to-update-production-deploy) for the order to use. If the CRM
+was first installed before 2.4.0, those files need
+[a one-time fix](docs/upgrading.md#building-a-new-database-when-the-install-began-before-240) first.
 
 See the [upgrade guide](https://laravelcrm.com/docs/2.x/upgrading) — or
 [docs/upgrading.md](docs/upgrading.md) in this repo — for zero-downtime deploys, caveats, and

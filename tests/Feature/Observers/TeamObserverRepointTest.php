@@ -109,6 +109,32 @@ test('re-points lead records with global stage id to matching team stage id', fu
         ->toBe($team);
 });
 
+test('moves the records to the pipeline of the team as well', function () {
+    // The team cannot see the global pipeline. A deal that kept it lost its
+    // stage when it was marked as won, as no stage of that name was found.
+    $pipelines = seedPipelinePair(Deal::class, 'Deal Pipeline', ['Open', 'Closed Won'], 42);
+    $insert = fn (int $team, int $stage, int $pipeline) => DB::table('crm_deals')->insertGetId([
+        'external_id' => (string) Uuid::uuid4(),
+        'title' => 'Deal',
+        'pipeline_id' => $pipeline,
+        'pipeline_stage_id' => $stage,
+        'team_id' => $team,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $deal = $insert(42, globalStageId($pipelines['global'], 'Open'), $pipelines['global']);
+    // Moved by an earlier release, which left the pipeline behind.
+    $moved = $insert(42, teamStageId($pipelines['team'], 'Open', 42), $pipelines['global']);
+    $other = $insert(99, globalStageId($pipelines['global'], 'Open'), $pipelines['global']);
+
+    TeamObserver::repointCrmRecordsToTeamPipelines(42);
+
+    expect(DB::table('crm_deals')->where('id', $deal)->value('pipeline_id'))->toBe($pipelines['team'])
+        ->and(DB::table('crm_deals')->where('id', $moved)->value('pipeline_id'))->toBe($pipelines['team'])
+        ->and(DB::table('crm_deals')->where('id', $other)->value('pipeline_id'))->toBe($pipelines['global']);
+});
+
 test('leaves records from other teams untouched', function () {
     $pipelines = seedPipelinePair(Lead::class, 'Lead Pipeline', ['New', 'Working'], 42);
     $global = globalStageId($pipelines['global'], 'New');

@@ -148,10 +148,13 @@ DELETE /crm/api/v2/auth/token   → 204
 When the host app runs in teams mode (`config('laravel-crm.teams', true)`):
 
 - Without `X-Team-ID`, requests are scoped to the user's `current_team_id`.
-- With `X-Team-ID`, the request runs in the context of that team for list/store/update/delete
-  endpoints. `GET /{resource}/{uuid}` resolves the route-bound model using the user's *default*
-  current team because Laravel's `SubstituteBindings` runs before `SetApiTeamContext`. Use the
-  list endpoints (filtered by `X-Team-ID`) to discover the correct UUIDs for the active team.
+- With `X-Team-ID`, the whole request runs in that team: lists, writes, the record a UUID in the
+  URL refers to, the user's roles and permissions, and the Xero account. A UUID of a record in
+  another team, including the user's own current team, returns `404`. (Up to 2.7.9 the UUID was
+  looked up in the user's current team, before the header was read.)
+- **A token whose user has no current team reads nothing without `X-Team-ID`.** Lists return
+  `403` (or are empty, if Spatie's teams are off) and a UUID returns `404`. With the header, both work
+  for the records of that team, if the user has a role in it.
 - **A token whose user has no current team cannot reference anything.** Every FK on a write
   whose table is team-scoped (`person_id`, `organization_id`, `pipeline_stage_id`, `labels[]`,
   `line_items.*.product_id`, …) is validated against the active team. When teams are on and

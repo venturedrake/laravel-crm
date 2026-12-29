@@ -54,7 +54,7 @@ function fakeArtisanCommand(string $signature, int $exitCode, ?string $throws = 
 function fakeUpdateDependencies(int $migrateExitCode = Command::SUCCESS, ?string $migrateThrows = null): void
 {
     fakeArtisanCommand('laravelcrm:upgrade', Command::SUCCESS);
-    fakeArtisanCommand('migrate {--force} {--path=*} {--database=} {--seed} {--step} {--pretend} {--isolated}', $migrateExitCode, $migrateThrows);
+    fakeArtisanCommand('migrate {--force} {--path=*} {--realpath} {--database=} {--seed} {--step} {--pretend} {--isolated}', $migrateExitCode, $migrateThrows);
     fakeArtisanCommand('db:seed {--class=} {--force} {--database=}', Command::SUCCESS);
 }
 
@@ -116,7 +116,7 @@ test('update fails loudly when migrate exits non-zero', function () {
 
 test('update fails loudly when the base seeder fails', function () {
     fakeArtisanCommand('laravelcrm:upgrade', Command::SUCCESS);
-    fakeArtisanCommand('migrate {--force} {--path=*} {--database=} {--seed} {--step} {--pretend} {--isolated}', Command::SUCCESS);
+    fakeArtisanCommand('migrate {--force} {--path=*} {--realpath} {--database=} {--seed} {--step} {--pretend} {--isolated}', Command::SUCCESS);
     fakeArtisanCommand('db:seed {--class=} {--force} {--database=}', Command::FAILURE);
 
     $this->artisan('laravelcrm:update', ['--force' => true])
@@ -254,8 +254,7 @@ test('a second run skips the backfills the first one marked applied', function (
 // -----------------------------------------------------------------------
 
 test('update seeds the lookup data operators used to run by hand', function () {
-    // docs/upgrading.md told operators to run laravelcrm:permissions themselves
-    // after upgrading. All of these are idempotent, so the command runs them.
+    // docs/upgrading.md told operators to run these themselves after upgrading.
     fakeUpdateDependencies();
 
     $this->artisan('laravelcrm:update', ['--force' => true])
@@ -263,22 +262,26 @@ test('update seeds the lookup data operators used to run by hand', function () {
         ->assertExitCode(Command::SUCCESS);
 });
 
-test('the team-only lookup commands are gated on the teams config', function () {
+test('the team role copy is gated on the teams config', function () {
+    fakeUpdateDependencies();
+    fakeArtisanCommand('laravelcrm:permissions {--created=}', Command::SUCCESS, 'must not run with teams off');
+
+    $this->artisan('laravelcrm:update', ['--force' => true])
+        ->doesntExpectOutputToContain('must not run with teams off')
+        ->assertExitCode(Command::SUCCESS);
+});
+
+test('update leaves the per-team lookup commands to be run by hand', function () {
+    // New teams are seeded by TeamObserver and older ones by db_update_1201.
     $source = file_get_contents(
         (new ReflectionClass(LaravelCrmUpdate::class))->getFileName()
     );
 
-    $gate = strpos($source, "config('laravel-crm.teams')");
-    $permissions = strpos($source, "'laravelcrm:permissions'");
-
-    expect($gate)->not->toBeFalse()
-        ->and($permissions)->not->toBeFalse()
-        ->and($permissions)->toBeGreaterThan($gate)
-        ->and($source)->toContain("'laravelcrm:lead-sources'")
-        ->and($source)->toContain("'laravelcrm:labels'")
-        ->and($source)->toContain("'laravelcrm:addresstypes'")
-        ->and($source)->toContain("'laravelcrm:contacttypes'")
-        ->and($source)->toContain("'laravelcrm:organizationtypes'");
+    expect($source)->toContain("'laravelcrm:lead-sources'")
+        ->and($source)->not->toContain('laravelcrm:labels')
+        ->and($source)->not->toContain('laravelcrm:addresstypes')
+        ->and($source)->not->toContain('laravelcrm:contacttypes')
+        ->and($source)->not->toContain('laravelcrm:organizationtypes');
 });
 
 // -----------------------------------------------------------------------

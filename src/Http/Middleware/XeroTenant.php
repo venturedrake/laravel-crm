@@ -6,6 +6,7 @@ use Closure;
 use Dcblogdev\Xero\Facades\Xero;
 use Dcblogdev\Xero\Models\XeroToken;
 use Illuminate\Http\Request;
+use VentureDrake\LaravelCrm\Scopes\BelongsToTeamsScope;
 use VentureDrake\LaravelCrm\Support\XeroIntegration;
 
 class XeroTenant
@@ -30,8 +31,13 @@ class XeroTenant
             return $next($request);
         }
 
-        if (config('laravel-crm.teams') && auth()->hasUser() && auth()->user()->currentTeam) {
-            if ($xeroToken = XeroToken::where('team_id', auth()->user()->currentTeam->id)->first()) {
+        $user = auth()->user();
+
+        // A CRM user with no team gets the tenant that does not exist as well:
+        // with none set, the package uses the first token there is, another
+        // team's.
+        if (config('laravel-crm.teams') && ($user->currentTeam || BelongsToTeamsScope::hidesEveryTeam($user))) {
+            if ($user->currentTeam && $xeroToken = XeroToken::where('team_id', $user->currentTeam->id)->first()) {
                 Xero::setTenantId($xeroToken->id);
             } elseif (! in_array($request->route()->getName(), [
                 'laravel-crm.integrations.xero.connect',

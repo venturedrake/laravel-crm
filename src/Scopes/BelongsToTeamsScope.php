@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Scope;
 use Illuminate\Support\Str;
+use VentureDrake\LaravelCrm\Models\Setting;
 
 class BelongsToTeamsScope implements Scope
 {
@@ -83,6 +84,49 @@ class BelongsToTeamsScope implements Scope
                     $builder->where($model->getTable().'.team_id', auth()->user()->currentTeam->id);
                 }
             }
+        } elseif (auth()->hasUser() && self::hidesEveryTeam(auth()->user()) && self::appliesToRequest()) {
+            $this->extend($builder);
+            $this->applyWithoutTeam($builder, $model);
+        }
+    }
+
+    /**
+     * Whether this user can open the CRM but has no team, and so may see no
+     * team's records: one whose team was deleted, or who was removed from it.
+     *
+     * Only for users with CRM access, as HasCrmAccess decides it. Anyone else
+     * signed in to the host app never gets to a CRM page, but does use the
+     * public portal and accept invitations, where the scope has always stood
+     * down for them. On the portal it does so for CRM users with no team too:
+     * a guest can open the same pages.
+     */
+    public static function hidesEveryTeam($user): bool
+    {
+        if (! config('laravel-crm.teams') || ! $user || $user->currentTeam || request()->routeIs('laravel-crm.portal.*')) {
+            return false;
+        }
+
+        $owner = config('laravel-crm.crm_owner');
+
+        return ($user->crm_access ?? null) == 1 || ($owner && $owner == ($user->email ?? null));
+    }
+
+    /**
+     * Settings that belong to no team stay readable: they are the install's
+     * own, or this user's, such as an alert they dismissed. Any other record
+     * without a team is hidden too: it dates from before teams were turned on,
+     * and is somebody's.
+     */
+    protected function applyWithoutTeam(Builder $builder, Model $model): void
+    {
+        $table = $model->getTable();
+
+        if ($model instanceof Setting) {
+            $builder->where(fn ($query) => $query->whereNull($table.'.team_id')->orWhere($table.'.global', 1));
+        } elseif (in_array($table, config('laravel-crm.model_with_global'))) {
+            $builder->where($table.'.global', 1);
+        } else {
+            $builder->whereRaw('1 = 0');
         }
     }
 

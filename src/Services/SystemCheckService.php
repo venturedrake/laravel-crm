@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use VentureDrake\LaravelCrm\Models\Setting;
 use VentureDrake\LaravelCrm\Scopes\BelongsToTeamsScope;
+use VentureDrake\LaravelCrm\Support\CrmMigrations;
 
 /**
  * Collects the "your install needs attention" alerts that the (now dead)
@@ -268,10 +269,12 @@ class SystemCheckService
      * it needs nobody to remember to register anything, so a migration added to
      * database/updates announces itself.
      *
-     * Scoped to this package's own migrations — see crmMigrationFiles(). The
-     * host's migrations and other packages' live in the same directories and
-     * in the same migrator paths, and an unrun one of those says nothing about
-     * whether *this* package's database is behind.
+     * Scoped to the migrations laravelcrm:update would run — see
+     * CrmMigrations. The host's migrations and other packages' live in the
+     * same directories and in the same migrator paths, and an unrun one of
+     * those says nothing about whether *this* package's database is behind.
+     * The same goes for a published file laravelcrm:update leaves alone: the
+     * banner must not ask for an update that would do nothing.
      *
      * Guarded on repositoryExists() — a host without a migrations table has
      * never migrated at all, which is the UPGRADE_REQUIRED case above rather
@@ -282,96 +285,10 @@ class SystemCheckService
     protected function hasPendingMigrations(): bool
     {
         try {
-            $migrator = app('migrator');
-
-            if (! $migrator->repositoryExists()) {
-                return false;
-            }
-
-            $files = $this->crmMigrationFiles($migrator);
-
-            if ($files === []) {
-                return false;
-            }
-
-            $ran = $migrator->getRepository()->getRan();
-
-            return count(array_diff(array_keys($files), $ran)) > 0;
+            return app('migrator')->repositoryExists() && app(CrmMigrations::class)->hasPending();
         } catch (\Throwable $e) {
             return false;
         }
-    }
-
-    /**
-     * The migration files this package is responsible for, keyed by migration
-     * name.
-     *
-     * Two sources, because the package delivers migrations two ways:
-     *
-     *  - real .php files in database/updates, loaded straight out of the
-     *    package by loadMigrationsFrom;
-     *  - the frozen .stub set, published into the host's database/migrations
-     *    under the timestamped name getMigrationFileName() minted for it.
-     *
-     * Deliberately *not* every path the migrator knows about. `$migrator->
-     * paths()` holds the paths registered by every package in the application,
-     * and database_path('migrations') holds the host's own work alongside our
-     * published stubs. Counting those would raise a "Laravel CRM needs a
-     * database update" banner over someone else's unrun migration — and the
-     * banner tells the operator to run laravelcrm:update, which would migrate
-     * it for them.
-     *
-     * @return array<string, string>
-     */
-    protected function crmMigrationFiles($migrator): array
-    {
-        $files = $migrator->getMigrationFiles([$this->packageMigrationPath()]);
-
-        $stubs = $this->publishedStubNames();
-
-        if ($stubs === []) {
-            return $files;
-        }
-
-        foreach ($migrator->getMigrationFiles([database_path('migrations')]) as $name => $path) {
-            // A published stub keeps its source filename behind the timestamp:
-            // 2024_01_01_000003_create_laravel_crm_tables.
-            $source = preg_replace('/^\d{4}_\d{2}_\d{2}_\d{6}_/', '', $name);
-
-            if (isset($stubs[$source])) {
-                $files[$name] = $path;
-            }
-        }
-
-        return $files;
-    }
-
-    /**
-     * Where the package's own, loadMigrationsFrom-delivered migrations live.
-     */
-    protected function packageMigrationPath(): string
-    {
-        return __DIR__.'/../../database/updates';
-    }
-
-    /**
-     * The base names of every .stub the package publishes, as a lookup.
-     *
-     * Read off disk rather than hard-coded so it cannot drift from the publish
-     * array in LaravelCrmServiceProvider — which is frozen, but was frozen
-     * with 137 entries already in it.
-     *
-     * @return array<string, true>
-     */
-    protected function publishedStubNames(): array
-    {
-        $names = [];
-
-        foreach (glob(__DIR__.'/../../database/migrations/*.php.stub') ?: [] as $stub) {
-            $names[basename($stub, '.php.stub')] = true;
-        }
-
-        return $names;
     }
 
     /**

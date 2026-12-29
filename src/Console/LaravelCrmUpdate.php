@@ -3,7 +3,10 @@
 namespace VentureDrake\LaravelCrm\Console;
 
 use Illuminate\Console\Command;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Composer;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use VentureDrake\LaravelCrm\Models\Deal;
 use VentureDrake\LaravelCrm\Models\Delivery;
 use VentureDrake\LaravelCrm\Models\Invoice;
@@ -15,8 +18,11 @@ use VentureDrake\LaravelCrm\Models\Person;
 use VentureDrake\LaravelCrm\Models\Quote;
 use VentureDrake\LaravelCrm\Models\QuoteProduct;
 use VentureDrake\LaravelCrm\Models\Setting;
-use VentureDrake\LaravelCrm\Observers\TeamObserver;
 use VentureDrake\LaravelCrm\Services\SettingService;
+use VentureDrake\LaravelCrm\Support\CrmMigrations;
+use VentureDrake\LaravelCrm\Support\CrmPermissions;
+use VentureDrake\LaravelCrm\Support\CrmSchema;
+use VentureDrake\LaravelCrm\Support\HostTeams;
 
 /**
  * The half of the update that touches the database.
@@ -29,6 +35,11 @@ use VentureDrake\LaravelCrm\Services\SettingService;
  *
  * It calls laravelcrm:upgrade first, so a human running one command by hand
  * still gets everything.
+ *
+ * It only touches what the CRM owns. The host's migrations are not run and its
+ * permissions are not granted. Changes it has made to published migrations
+ * are left alone and reported, and so are changed lookup rows and permissions
+ * taken from a role. A default role that was deleted or renamed is made again.
  *
  * Every failure here is fatal. This command used to catch migration and seeder
  * exceptions, downgrade them to warnings and still print "Laravel CRM is now
@@ -79,7 +90,7 @@ class LaravelCrmUpdate extends Command
      *
      * @return void
      */
-    public function __construct(Composer $composer, SettingService $settingService)
+    public function __construct(Composer $composer, SettingService $settingService, protected CrmMigrations $crmMigrations)
     {
         parent::__construct();
         $this->composer = $composer;
@@ -114,26 +125,52 @@ class LaravelCrmUpdate extends Command
 
         // The published stub set is frozen — nothing new is ever added to it
         // (see LaravelCrmServiceProvider::boot). Migrations added from here on
-        // ship as real .php files in database/updates and reach the host
-        // through loadMigrationsFrom, so they need no publishing at all.
+        // ship as real .php files in database/updates and need no publishing.
         //
-        // This forced re-publish stays for the stubs that already exist, so a
-        // host picks up in-place fixes to them (idempotency guards and the
-        // like). Already-run migrations are unaffected by the rewrite because
-        // Laravel keys the migrations table by filename, not content.
-        $this->call('vendor:publish', [
-            '--provider' => 'VentureDrake\LaravelCrm\LaravelCrmServiceProvider',
-            '--tag' => 'migrations',
-            '--force' => true,
-        ]);
+        // Published only where the host still has to run them. A file that has
+        // run may carry the host's edits, and rewriting it would change
+        // nothing in the database.
+        try {
+            $this->crmMigrations->publish();
+        } catch (\Throwable $e) {
+            $this->error('Publishing migrations failed: '.$e->getMessage());
+            $this->error('Laravel CRM has NOT been updated.');
+
+            return self::FAILURE;
+        }
+
+        $this->warnAboutMigrationsLeftAlone();
+
+        // After publishing, so that the `migrate` we ask for finds the CRM's
+        // migrations as well and runs everything in order.
+        if ($missing = $this->missingHostTables()) {
+            $this->error('Laravel CRM needs these tables from your application\'s own migrations, which have not run yet: '.implode(', ', $missing).'.');
+            $this->error('Run "php artisan migrate", then "php artisan laravelcrm:update" again. Laravel CRM has NOT been updated.');
+
+            return self::FAILURE;
+        }
+
+        if ($this->teamColumnIsMissing()) {
+            $this->error('Spatie\'s teams are on (permission.teams), but your roles table has no team_id column yet.');
+            $this->error('Run "php artisan migrate", then "php artisan laravelcrm:update" again. If "migrate" does not add the column, create a migration that does with "php artisan permission:setup-teams", even if you have one of that name, and run "migrate" again. Laravel CRM has NOT been updated.');
+
+            return self::FAILURE;
+        }
 
         $this->info('Running migrations...');
 
         // Fatal, not a warning. A failed ALTER leaves the schema behind the
         // code, and every backfill below reads that schema — carrying on would
         // report success over a half-applied upgrade.
+        //
+        // Scoped to our own files. The host's pending migrations are its own
+        // to run, when and in what order it chooses.
         try {
-            if ($this->call('migrate', ['--force' => true]) !== self::SUCCESS) {
+            if ($this->call('migrate', [
+                '--force' => true,
+                '--realpath' => true,
+                '--path' => $this->crmMigrations->pathsToRun(),
+            ]) !== self::SUCCESS) {
                 $this->error('Migrations failed. Laravel CRM has NOT been updated.');
 
                 return self::FAILURE;
@@ -145,9 +182,13 @@ class LaravelCrmUpdate extends Command
             return self::FAILURE;
         }
 
+        $this->reportMigrationsNotRun();
+
         $this->info('Reseeding base tables...');
 
         try {
+            $grantedPermissions = CrmPermissions::granted();
+
             if ($this->callSilent('db:seed', [
                 '--class' => 'VentureDrake\LaravelCrm\Database\Seeders\LaravelCrmTablesSeeder',
                 '--force' => true,
@@ -164,6 +205,10 @@ class LaravelCrmUpdate extends Command
         }
 
         $this->seedLookupData();
+
+        if (config('laravel-crm.teams')) {
+            $this->copyPermissionsToTeams(array_diff($this->crmPermissionIds(), $grantedPermissions));
+        }
 
         // The db_update_* markers below are written with setInstallWide rather
         // than set. A console command has no authenticated user, so a plain
@@ -393,33 +438,40 @@ class LaravelCrmUpdate extends Command
             $this->info('Updating Laravel CRM pipeline tables complete.');
         }
 
-        if ($this->settingService->get('db_update_1201') == 0) {
+        // The CRM's own flag, as in TeamObserver and BelongsToTeamsScope. A host
+        // may use Spatie teams while its CRM has none, and would see every
+        // team's copy.
+        $teams = (bool) config('laravel-crm.teams');
+        $teamsProblem = $teams ? HostTeams::problem() : null;
+        $backfillPending = $this->settingService->get('db_update_1201') == 0;
+
+        // Owed again, although an earlier release marked the backfill as done:
+        // some teams were never seeded, or we cannot tell. The marker goes back
+        // to 0 first, so that a run that fails halfway, or cannot start, is
+        // picked up again by the next one.
+        if (! $backfillPending && $teams && ($teamsProblem !== null || HostTeams::hasUnseededTeams())) {
+            $this->settingService->setInstallWide('db_update_1201', 0);
+            $backfillPending = true;
+        }
+
+        if ($teamsProblem !== null) {
+            $this->warn($teamsProblem);
+            $this->warn('Teams may be missing CRM pipelines or lookup data. Run "php artisan laravelcrm:update" again once this is fixed.');
+        } elseif ($backfillPending) {
             // Back-fill per-team CRM lookup data + pipelines for every pre-existing
             // team (e.g. a Jetstream personal team created before the CRM was
             // installed). Without this, `/leads/create` on a teams-enabled host
             // renders against an empty per-team pipeline and trips the null-pipeline
-            // bug. Idempotent — every block upserts on team_id + the row's natural
-            // key, so a team that already holds this data is refreshed rather than
-            // given a second copy. Skipped entirely when teams are off,
-            // but the marker still flips so subsequent runs don't re-check.
-            if (config('permission.teams')) {
+            // bug. Idempotent — a table or pipeline the team already has rows in is
+            // left alone.
+            // Skipped entirely when teams are off, but the marker still flips so
+            // subsequent runs don't re-check.
+            if ($teams) {
                 $this->info('Back-filling per-team CRM data for existing teams');
 
-                $teamClass = class_exists('App\Models\Team')
-                    ? 'App\Models\Team'
-                    : (class_exists('App\Team') ? 'App\Team' : null);
-
-                if ($teamClass !== null) {
-                    foreach ($teamClass::all() as $team) {
-                        $this->info('Back-filling per-team CRM data for team #'.$team->id);
-                        TeamObserver::seedCrmDataForTeam($team->id);
-                        TeamObserver::repointCrmRecordsToTeamPipelines($team->id);
-                    }
-                } else {
-                    $this->warn('Teams enabled but no Team model found at App\Models\Team or App\Team. Skipping per-team back-fill.');
-                }
-
-                $this->info('Back-filling per-team CRM data complete.');
+                HostTeams::backfill(
+                    fn ($team) => $this->info('Back-filling per-team CRM data for team #'.$team->getKey())
+                );
             }
 
             $this->settingService->setInstallWide('db_update_1201', 1);
@@ -441,41 +493,220 @@ class LaravelCrmUpdate extends Command
     }
 
     /**
-     * Re-run the lookup-data seeders that upgrading hosts previously had to
-     * know about and run by hand.
+     * Seed the default lead sources, once per install.
      *
-     * All six are idempotent — updateOrInsert / firstOrCreate / existence-
-     * checked inserts throughout — so re-running revokes nothing and duplicates
-     * nothing. None is fatal: they seed reference data, not schema, and a host
-     * that has customised its own lookup rows should not have its deploy fail
-     * over one of them.
-     *
-     * laravelcrm:permissions and friends only do anything with teams on; they
-     * fan the global CRM roles and lookup data out to each team.
+     * Not fatal: this is reference data, not schema.
      */
     protected function seedLookupData(): void
     {
-        $commands = ['laravelcrm:lead-sources'];
-
-        if (config('laravel-crm.teams')) {
-            $commands = array_merge($commands, [
-                'laravelcrm:permissions',
-                'laravelcrm:labels',
-                'laravelcrm:addresstypes',
-                'laravelcrm:contacttypes',
-                'laravelcrm:organizationtypes',
-            ]);
-        }
-
         $this->info('Seeding lookup data...');
 
-        foreach ($commands as $command) {
-            try {
-                $this->callSilent($command);
-            } catch (\Throwable $e) {
-                $this->warn("Could not run {$command}: ".$e->getMessage());
-                $this->warn("Run \"php artisan {$command}\" manually to finish seeding it.");
+        try {
+            $this->callSilent('laravelcrm:lead-sources');
+        } catch (\Throwable $e) {
+            $this->warn('Could not run laravelcrm:lead-sources: '.$e->getMessage());
+            $this->warn('Run "php artisan laravelcrm:lead-sources" manually to finish seeding it.');
+        }
+    }
+
+    /**
+     * Hand the permissions this run granted for the first time on to the teams'
+     * own roles.
+     *
+     * Not fatal. A team is copied as a whole or not at all, so a team that this
+     * run does not reach is recognised by its Owner role and completed by the
+     * next one, without giving the other teams anything back. See
+     * LaravelCrmPermissions::neverReceived().
+     *
+     * @param  array<int, int>  $created  ids no global CRM role held before this run
+     */
+    protected function copyPermissionsToTeams(array $created): void
+    {
+        $this->info('Copying new permissions to the teams\' roles...');
+
+        try {
+            $delivered = $this->call('laravelcrm:permissions', ['--created' => implode(',', $created)]) === self::SUCCESS;
+        } catch (\Throwable $e) {
+            $this->warn($e->getMessage());
+            $delivered = false;
+        }
+
+        if (! $delivered) {
+            $this->warn('laravelcrm:permissions did not finish, so some teams may be missing new permissions. The next laravelcrm:update tries again.');
+        }
+    }
+
+    /**
+     * @return list<int>
+     */
+    protected function crmPermissionIds(): array
+    {
+        $table = config('permission.table_names.permissions');
+
+        if (! $table || ! CrmSchema::hasColumns($table, ['crm_permission'])) {
+            return [];
+        }
+
+        return DB::table($table)->where('crm_permission', 1)->pluck('id')->all();
+    }
+
+    /**
+     * The host's tables that our migrations and seeders cannot do without, and
+     * that do not exist yet. On an empty database that is the normal state,
+     * because the host's migrations are not ours to run.
+     *
+     * Without this check the first CRM migration fails halfway, on a foreign
+     * key to users, and leaves tables behind that make `migrate` fail as well.
+     *
+     * @return list<string>
+     */
+    protected function missingHostTables(): array
+    {
+        // Only to install the CRM: its first migrations have foreign keys to
+        // it. An installed CRM whose host has since renamed the table, or keeps
+        // it on another connection, has nothing for `migrate` to add.
+        $installed = $this->canQuery(config('laravel-crm.db_table_prefix').'settings');
+
+        $missing = $installed || $this->canQuery('users') ? [] : ['users'];
+
+        // Our copy of this one is not run when the host has its own.
+        $roles = config('permission.table_names.roles');
+
+        foreach ($this->crmMigrations->inspect()['held'] as $file) {
+            if (str_ends_with($file, '_create_permission_tables.php') && $roles && ! $this->canQuery($roles)) {
+                $missing[] = $roles;
             }
+
+            // Our add_team_id_to_xero_tokens_table changes this one.
+            if (str_ends_with($file, '_create_xero_tokens_table.php') && ! $this->canQuery('xero_tokens')) {
+                $missing[] = 'xero_tokens';
+            }
+        }
+
+        // Clearing the permission cache is part of both.
+        $permissionStore = config('permission.cache.store', 'default');
+        $stores = [config('cache.default'), $permissionStore === 'default' ? null : $permissionStore];
+
+        foreach (array_filter($stores) as $store) {
+            $cache = config("cache.stores.{$store}");
+
+            if (($cache['driver'] ?? null) !== 'database') {
+                continue;
+            }
+
+            $table = $cache['table'] ?? 'cache';
+
+            if (! $this->canQuery($table, $cache['connection'] ?? null)) {
+                $missing[] = $table;
+            }
+        }
+
+        return array_values(array_unique($missing));
+    }
+
+    /**
+     * Whether Spatie's teams were turned on for a roles table that was created
+     * without them. The column comes from Spatie's add_teams_fields migration,
+     * which is the host's to run, and seeding the roles needs it.
+     *
+     * No roles table at all is fine: ours is created with the column.
+     */
+    protected function teamColumnIsMissing(): bool
+    {
+        $roles = config('permission.table_names.roles');
+
+        return config('permission.teams') && $roles && $this->canQuery($roles) && ! $this->canQuery($roles, column: 'team_id');
+    }
+
+    /**
+     * Whether a table, or a column of it, exists, by using it.
+     * Schema::hasTable() misses tables that queries do reach: `database.table`
+     * on Laravel 11, and on PostgreSQL those in a later schema of the search
+     * path.
+     */
+    protected function canQuery(string $table, ?string $connection = null, ?string $column = null): bool
+    {
+        try {
+            // Qualified, because SQLite reads an unknown "column" as a string.
+            DB::connection($connection)->table($table)
+                ->when($column !== null, fn ($query) => $query->whereNull($table.'.'.$column))
+                ->exists();
+
+            return true;
+        } catch (QueryException) {
+            return false;
+        }
+    }
+
+    /**
+     * Name the published migrations this run did not touch, and why.
+     */
+    protected function warnAboutMigrationsLeftAlone(): void
+    {
+        $migrations = $this->crmMigrations->inspect();
+
+        $this->warnWithFiles(
+            $migrations['changed'],
+            'published Laravel CRM migration(s) differ from the ones this release ships. They have already run, so they were left as they are:'
+        );
+
+        if ($migrations['held'] !== []) {
+            $this->warnWithFiles(
+                $migrations['held'],
+                'migration(s) share a name with a Laravel CRM migration but differ from it. They may be yours, so they were neither changed nor run:'
+            );
+            $this->warn('If one is an old copy of the Laravel CRM migration, delete it and run "php artisan laravelcrm:update" again.');
+        }
+    }
+
+    /**
+     * Name what is still pending now that our own migrations have run.
+     */
+    protected function reportMigrationsNotRun(): void
+    {
+        $migrations = $this->crmMigrations->inspect();
+
+        if ($migrations['duplicates'] !== []) {
+            $this->warnWithFiles(
+                $migrations['duplicates'],
+                'migration(s) are second copies of Laravel CRM migrations that have already run under another timestamp or name. They were not run:',
+                PHP_INT_MAX
+            );
+            $this->warn('Delete the '.count($migrations['duplicates']).' second copies above. "php artisan migrate" would run them again and may fail.');
+        }
+
+        if ($migrations['orphans'] !== []) {
+            $this->warnWithFiles(
+                $migrations['orphans'],
+                'Laravel CRM migration(s) have already run here from files that are no longer in database/migrations. These copies have another timestamp or name, and were not run:',
+                PHP_INT_MAX
+            );
+            $this->warn('Do not just delete the '.count($migrations['orphans']).' above: a new database may have no others. "php artisan migrate" would run them again here and may fail. Run "php artisan schema:dump" and commit the dump, then delete them.');
+        }
+
+        if ($others = count($this->crmMigrations->otherPending())) {
+            $this->warn("{$others} other pending migration(s) do not belong to Laravel CRM and were not run. Run \"php artisan migrate\" to apply them.");
+        }
+    }
+
+    /**
+     * @param  list<string>  $files
+     * @param  int  $limit  how many to name; all of them where the user has to do something with each
+     */
+    protected function warnWithFiles(array $files, string $message, int $limit = 10): void
+    {
+        if ($files === []) {
+            return;
+        }
+
+        $this->warn(count($files).' '.$message);
+
+        foreach (array_slice($files, 0, $limit) as $file) {
+            $this->warn('  - '.basename($file));
+        }
+
+        if (($remaining = count($files) - $limit) > 0) {
+            $this->warn("  ... and {$remaining} more.");
         }
     }
 

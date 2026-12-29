@@ -8,8 +8,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
-use VentureDrake\LaravelCrm\Observers\TeamObserver;
 use VentureDrake\LaravelCrm\Services\SystemCheckService;
+use VentureDrake\LaravelCrm\Support\HostTeams;
 
 use function Laravel\Prompts\multiselect;
 
@@ -196,7 +196,7 @@ class LaravelCrmInstall extends Command
             '--force' => true,
         ]);
 
-        // Seed default lead sources (idempotent — firstOrCreate)
+        // Seed default lead sources (once per install)
         $this->callSilent('laravelcrm:lead-sources');
 
         // When teams are enabled, backfill per-team CRM lookup data + pipelines
@@ -204,20 +204,17 @@ class LaravelCrmInstall extends Command
         // before the CRM was installed). Without this, `/leads/create` on a
         // teams-enabled host renders against an empty per-team pipeline and
         // trips the null-pipeline bug. Idempotent — safe to re-run.
-        if (config('permission.teams')) {
-            $teamClass = class_exists('App\Models\Team')
-                ? 'App\Models\Team'
-                : (class_exists('App\Team') ? 'App\Team' : null);
+        $teamsBackfilled = true;
 
-            if ($teamClass !== null) {
-                $this->info('Backfilling per-team CRM data for existing teams...');
+        if (config('laravel-crm.teams')) {
+            $this->info('Backfilling per-team CRM data for existing teams...');
 
-                foreach ($teamClass::all() as $team) {
-                    TeamObserver::seedCrmDataForTeam($team->id);
-                    TeamObserver::repointCrmRecordsToTeamPipelines($team->id);
-                }
+            if ($problem = HostTeams::problem()) {
+                $teamsBackfilled = false;
+                $this->warn($problem);
+                $this->warn('Then run "php artisan laravelcrm:update" to give existing teams their CRM data.');
             } else {
-                $this->warn('Teams enabled but no Team model found at App\Models\Team or App\Team. Skipping per-team backfill.');
+                HostTeams::backfill();
             }
         }
 
@@ -243,6 +240,11 @@ class LaravelCrmInstall extends Command
 
         foreach (array_keys(SystemCheckService::DB_UPDATES) as $flag) {
             $settingService->setInstallWide($flag, 1);
+        }
+
+        // Skipped above, so still owed. laravelcrm:update picks it up.
+        if (! $teamsBackfilled) {
+            $settingService->setInstallWide('db_update_1201', 0);
         }
 
         // Same reasoning, for the marker that says which release the database

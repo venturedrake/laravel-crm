@@ -2,14 +2,14 @@
 
 namespace VentureDrake\LaravelCrm\Console;
 
-use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Composer;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use VentureDrake\LaravelCrm\Console\Concerns\SeedsTeamLookups;
 
 class LaravelCrmAddressTypes extends Command
 {
+    use SeedsTeamLookups;
+
     /**
      * The name and signature of the console command.
      *
@@ -44,43 +44,17 @@ class LaravelCrmAddressTypes extends Command
 
     /**
      * Execute the console command.
-     *
-     * @return mixed
      */
-    public function handle()
+    public function handle(): int
     {
         $this->info('Updating LaravelCRM Address Types...');
 
-        if (! Schema::hasColumn('address_types', 'team_id')) {
-            $this->info('Team ID column not present — skipping team address type duplication.');
-
-            return;
-        }
-
-        foreach (DB::table('teams')->get() as $team) {
-            foreach (DB::table('address_types')
-                ->whereNull('team_id')
-                ->get() as $addressType) {
-                $this->info('Inserting address type '.$addressType->name.' for team '.$team->name);
-
-                $teamAddressType = DB::table('address_types')->where([
-                    'name' => $addressType->name,
-                    'description' => $addressType->description,
-                    'team_id' => $team->id,
-                ])->first();
-
-                if (! $teamAddressType) {
-                    DB::table('address_types')->insert([
-                        'name' => $addressType->name,
-                        'description' => $addressType->description,
-                        'team_id' => $team->id,
-                        'created_at' => Carbon::now(),
-                        'updated_at' => Carbon::now(),
-                    ]);
-                }
-            }
+        if (($exitCode = $this->seedTeamLookups('address_types', 'address types')) !== self::SUCCESS) {
+            return $exitCode;
         }
 
         $this->info('LaravelCRM Address Types Update Complete.');
+
+        return self::SUCCESS;
     }
 }

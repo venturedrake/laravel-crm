@@ -14,6 +14,7 @@ use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Blade;
@@ -446,6 +447,7 @@ use VentureDrake\LaravelCrm\Policies\TeamPolicy;
 use VentureDrake\LaravelCrm\Policies\UserPolicy;
 use VentureDrake\LaravelCrm\Services\SettingService;
 use VentureDrake\LaravelCrm\Services\SystemCheckService;
+use VentureDrake\LaravelCrm\Support\HostTeams;
 use VentureDrake\LaravelCrm\Support\Modules;
 use VentureDrake\LaravelCrm\Support\RouteDomain;
 use VentureDrake\LaravelCrm\Support\XeroIntegration;
@@ -555,11 +557,34 @@ class LaravelCrmServiceProvider extends ServiceProvider
         $router->aliasMiddleware('laravel-crm.api.json', ForceJsonResponse::class);
         $router->aliasMiddleware('laravel-crm.api.team', SetApiTeamContext::class);
 
+        // Livewire sends every update to its own route, and there runs only the
+        // page's middleware that is on this list, by exact class name. Without
+        // these two, a saved request from a CRM page still answered after its
+        // user had signed out, or had lost access to the CRM.
+        Livewire::addPersistentMiddleware([Authenticate::class, HasCrmAccess::class]);
+
         RateLimiter::for('laravel-crm-api', function (Request $request) {
             return $request->user()
                 ? Limit::perMinute(60)->by($request->user()->getAuthIdentifier())
                 : Limit::perMinute(30)->by($request->ip());
         });
+
+        if (config('laravel-crm.route_subdomain') || RouteDomain::configured()) {
+            $router->pushMiddlewareToGroup('crm', RouteSubdomain::class);
+
+            // Check the host before Authenticate, so a guest on the bare
+            // domain is sent to the subdomain, not to a login page on the
+            // bare domain whose session the subdomain never sees.
+            $this->runMiddlewareBefore(AuthenticatesRequests::class, RouteSubdomain::class);
+        }
+
+        // Switch to the team of X-Team-ID before the records in the URL are
+        // looked up, so that they are looked up, and the user's permissions
+        // checked, in the same team.
+        $this->runMiddlewareBefore(SubstituteBindings::class, SetApiTeamContext::class);
+
+        // Empty unless filled below, so the API routes can always name it.
+        $router->middlewareGroup('laravel-crm.api.xero', []);
 
         if (config('laravel-crm.teams')) {
             $router->pushMiddlewareToGroup('web', TeamsPermission::class);
@@ -568,20 +593,13 @@ class LaravelCrmServiceProvider extends ServiceProvider
             // so it only goes in the stack when the suggested package is installed.
             if (XeroIntegration::installed()) {
                 $router->pushMiddlewareToGroup('web', XeroTenant::class);
-                $router->pushMiddlewareToGroup('crm-api', XeroTenant::class);
-            }
-        }
-
-        if (config('laravel-crm.route_subdomain') || RouteDomain::configured()) {
-            $router->pushMiddlewareToGroup('crm', RouteSubdomain::class);
-
-            // Check the host before Authenticate, so a guest on the bare
-            // domain is sent to the subdomain, not to a login page on the
-            // bare domain whose session the subdomain never sees.
-            $kernel = $this->app->make(HttpKernel::class);
-
-            if (method_exists($kernel, 'addToMiddlewarePriorityBefore')) {
-                $kernel->addToMiddlewarePriorityBefore(AuthenticatesRequests::class, RouteSubdomain::class);
+                // On `crm` as well: `web` is the kernel's group, and a provider
+                // that boots later and changes the kernel's middleware makes it
+                // write `web` to the router again, without what was pushed
+                // here. The CRM's pages would then use the first Xero account
+                // there is, another team's. The router runs it once.
+                $router->pushMiddlewareToGroup('crm', XeroTenant::class);
+                $router->pushMiddlewareToGroup('laravel-crm.api.xero', XeroTenant::class);
             }
         }
 
@@ -689,6 +707,8 @@ class LaravelCrmServiceProvider extends ServiceProvider
             Team::observe(TeamObserver::class);
         }
 
+        $this->app->booted(fn () => HostTeams::observeCustomModel());
+
         // Paginate on Collection
         if (! Collection::hasMacro('paginate')) {
             Collection::macro(
@@ -743,8 +763,9 @@ class LaravelCrmServiceProvider extends ServiceProvider
             // are loaded by loadMigrationsFrom() above and run on every host
             // from a plain `migrate`, with no publish and no entry here.
             //
-            // This array stays only so existing hosts keep receiving in-place
-            // fixes to stubs they have already published.
+            // This array stays so new installs, and hosts that have not run
+            // all of these yet, can still get them. laravelcrm:update does not
+            // rewrite a published copy that has already run.
             $this->publishes([
                 __DIR__.'/../database/migrations/create_permission_tables.php.stub' => $this->getMigrationFileName($filesystem, 'create_permission_tables.php', 1), // Spatie Permissions
                 __DIR__.'/../database/migrations/create_laravel_crm_tables.php.stub' => $this->getMigrationFileName($filesystem, 'create_laravel_crm_tables.php', 3),
@@ -1316,6 +1337,55 @@ class LaravelCrmServiceProvider extends ServiceProvider
         });
 
         $this->app->register(LaravelCrmEventServiceProvider::class);
+    }
+
+    /**
+     * Give a middleware a place in the priority list, before another one.
+     *
+     * In the kernel's own list, so that it is still there after a provider
+     * that boots later has changed the kernel, which writes its list to the
+     * router again each time.
+     */
+    protected function runMiddlewareBefore(string $before, string $middleware): void
+    {
+        $router = $this->app['router'];
+        $kernel = $this->app->make(HttpKernel::class);
+
+        // The kernel writes its groups, aliases and priority list to the
+        // router here, over what packages have pushed onto the groups or
+        // changed on the router. Put those back.
+        $groups = $router->getMiddlewareGroups();
+        $aliases = $router->getMiddleware();
+        $priority = $router->middlewarePriority;
+
+        if (method_exists($kernel, 'getMiddlewarePriority') && method_exists($kernel, 'setMiddlewarePriority')) {
+            $kernel->setMiddlewarePriority($this->withMiddlewareBefore($kernel->getMiddlewarePriority(), $before, $middleware));
+        }
+
+        foreach ($groups as $name => $group) {
+            $router->middlewareGroup($name, $group);
+        }
+
+        foreach ($aliases as $name => $class) {
+            $router->aliasMiddleware($name, $class);
+        }
+
+        $router->middlewarePriority = $this->withMiddlewareBefore($priority, $before, $middleware);
+    }
+
+    /**
+     * @param  list<string>  $priority
+     * @return list<string>
+     */
+    protected function withMiddlewareBefore(array $priority, string $before, string $middleware): array
+    {
+        if (! in_array($middleware, $priority, true)) {
+            $index = array_search($before, $priority, true);
+
+            array_splice($priority, $index === false ? count($priority) : $index, 0, [$middleware]);
+        }
+
+        return $priority;
     }
 
     protected function registerRoutes()

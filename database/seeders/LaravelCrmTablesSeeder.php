@@ -3,7 +3,9 @@
 namespace VentureDrake\LaravelCrm\Database\Seeders;
 
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 use Ramsey\Uuid\Uuid;
+use Spatie\Permission\Guard;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -16,6 +18,7 @@ use VentureDrake\LaravelCrm\Models\LeadStatus;
 use VentureDrake\LaravelCrm\Models\OrganizationType;
 use VentureDrake\LaravelCrm\Models\Setting;
 use VentureDrake\LaravelCrm\Models\Timezone;
+use VentureDrake\LaravelCrm\Support\CrmPermissions;
 
 class LaravelCrmTablesSeeder extends Seeder
 {
@@ -364,6 +367,25 @@ class LaravelCrmTablesSeeder extends Seeder
 
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
+        // One transaction: a permission counts as new until a global CRM role
+        // holds it, so a failure between granting it to Owner and to the rest
+        // would leave the rest without it and no later run to hand it out.
+        DB::transaction(function () {
+            $this->seedPermissionsAndRoles();
+        });
+
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
+    }
+
+    /**
+     * Create the CRM's permissions and roles.
+     */
+    protected function seedPermissionsAndRoles(): void
+    {
+        // Read before anything is created: granted() looks at what is missing.
+        $granted = CrmPermissions::granted();
+        $guard = $this->roleGuard();
+
         Permission::firstOrCreate(['name' => 'create crm leads', 'crm_permission' => 1]);
         Permission::firstOrCreate(['name' => 'view crm leads', 'crm_permission' => 1]);
         Permission::firstOrCreate(['name' => 'edit crm leads', 'crm_permission' => 1]);
@@ -555,221 +577,273 @@ class LaravelCrmTablesSeeder extends Seeder
         Permission::firstOrCreate(['name' => 'edit crm monitors', 'crm_permission' => 1]);
         Permission::firstOrCreate(['name' => 'delete crm monitors', 'crm_permission' => 1]);
 
+        $this->moveUnheldPermissionsTo($guard);
+
+        $new = Permission::where('crm_permission', 1)->whereNotIn('id', $granted)->pluck('id')->all();
+
+        $this->seedRole('Owner', null, $new, $guard);
+        $this->seedRole('Admin', null, $new, $guard);
+
+        $this->seedRole('Manager', [
+            'create crm leads',
+            'view crm leads',
+            'edit crm leads',
+            'delete crm leads',
+            'create crm deals',
+            'view crm deals',
+            'edit crm deals',
+            'delete crm deals',
+            'create crm quotes',
+            'view crm quotes',
+            'edit crm quotes',
+            'delete crm quotes',
+            'create crm orders',
+            'view crm orders',
+            'edit crm orders',
+            'delete crm orders',
+            'create crm people',
+            'view crm people',
+            'edit crm people',
+            'delete crm people',
+            'create crm organizations',
+            'view crm organizations',
+            'edit crm organizations',
+            'delete crm organizations',
+            'create crm contacts',
+            'view crm contacts',
+            'edit crm contacts',
+            'delete crm contacts',
+            'create crm activities',
+            'view crm activities',
+            'edit crm activities',
+            'delete crm activities',
+            'create crm tasks',
+            'view crm tasks',
+            'edit crm tasks',
+            'delete crm tasks',
+            'create crm notes',
+            'view crm notes',
+            'edit crm notes',
+            'delete crm notes',
+            'create crm calls',
+            'view crm calls',
+            'edit crm calls',
+            'delete crm calls',
+            'create crm meetings',
+            'view crm meetings',
+            'edit crm meetings',
+            'delete crm meetings',
+            'create crm lunches',
+            'view crm lunches',
+            'edit crm lunches',
+            'delete crm lunches',
+            'create crm files',
+            'view crm files',
+            'edit crm files',
+            'delete crm files',
+            'create crm invoices',
+            'view crm invoices',
+            'edit crm invoices',
+            'delete crm invoices',
+            'create crm deliveries',
+            'view crm deliveries',
+            'edit crm deliveries',
+            'delete crm deliveries',
+            'create crm purchase orders',
+            'view crm purchase orders',
+            'edit crm purchase orders',
+            'delete crm purchase orders',
+            'create crm pipelines',
+            'view crm pipelines',
+            'edit crm pipelines',
+            'delete crm pipelines',
+            'view crm chat',
+            'reply crm chat',
+            'delete crm chat',
+            'manage crm chat widgets',
+            'create crm email-campaigns',
+            'view crm email-campaigns',
+            'edit crm email-campaigns',
+            'delete crm email-campaigns',
+            'create crm email-templates',
+            'view crm email-templates',
+            'edit crm email-templates',
+            'delete crm email-templates',
+            'create crm sms-campaigns',
+            'view crm sms-campaigns',
+            'edit crm sms-campaigns',
+            'delete crm sms-campaigns',
+            'create crm sms-templates',
+            'view crm sms-templates',
+            'edit crm sms-templates',
+            'delete crm sms-templates',
+            'create crm features',
+            'view crm features',
+            'edit crm features',
+            'delete crm features',
+            'manage crm feature statuses',
+        ], $new, $guard);
+
+        $this->seedRole('Employee', [
+            'create crm leads',
+            'view crm leads',
+            'edit crm leads',
+            'delete crm leads',
+            'create crm deals',
+            'view crm deals',
+            'edit crm deals',
+            'delete crm deals',
+            'create crm quotes',
+            'view crm quotes',
+            'edit crm quotes',
+            'delete crm quotes',
+            'create crm orders',
+            'view crm orders',
+            'edit crm orders',
+            'delete crm orders',
+            'create crm people',
+            'view crm people',
+            'edit crm people',
+            'delete crm people',
+            'create crm organizations',
+            'view crm organizations',
+            'edit crm organizations',
+            'delete crm organizations',
+            'create crm contacts',
+            'view crm contacts',
+            'edit crm contacts',
+            'delete crm contacts',
+            'create crm activities',
+            'view crm activities',
+            'edit crm activities',
+            'delete crm activities',
+            'create crm tasks',
+            'view crm tasks',
+            'edit crm tasks',
+            'delete crm tasks',
+            'create crm notes',
+            'view crm notes',
+            'edit crm notes',
+            'delete crm notes',
+            'create crm calls',
+            'view crm calls',
+            'edit crm calls',
+            'delete crm calls',
+            'create crm meetings',
+            'view crm meetings',
+            'edit crm meetings',
+            'delete crm meetings',
+            'create crm lunches',
+            'view crm lunches',
+            'edit crm lunches',
+            'delete crm lunches',
+            'create crm files',
+            'view crm files',
+            'edit crm files',
+            'delete crm files',
+            'create crm invoices',
+            'view crm invoices',
+            'edit crm invoices',
+            'delete crm invoices',
+            'create crm deliveries',
+            'view crm deliveries',
+            'edit crm deliveries',
+            'delete crm deliveries',
+            'create crm purchase orders',
+            'view crm purchase orders',
+            'edit crm purchase orders',
+            'delete crm purchase orders',
+            'create crm customers',
+            'view crm customers',
+            'edit crm customers',
+            'delete crm customers',
+            'create crm pipelines',
+            'view crm pipelines',
+            'edit crm pipelines',
+            'delete crm pipelines',
+            'view crm chat',
+            'reply crm chat',
+            'create crm features',
+            'view crm features',
+            'edit crm features',
+            'delete crm features',
+        ], $new, $guard);
+    }
+
+    /**
+     * The guard of the global CRM roles, or Spatie's default on a new install.
+     */
+    protected function roleGuard(): string
+    {
+        return Role::where('crm_role', 1)
+            ->when(config('permission.teams'), fn ($query) => $query->whereNull('team_id'))
+            ->orderBy('id')
+            ->value('guard_name') ?? Guard::getDefaultName(Role::class);
+    }
+
+    /**
+     * Put the CRM permissions that nobody holds on the CRM roles' guard.
+     *
+     * Spatie creates a permission on the application's default guard. If the
+     * host has changed that since it installed the CRM, a role cannot be given
+     * a new permission, now or later: the seeder finds the row by its name.
+     */
+    protected function moveUnheldPermissionsTo(string $guard): void
+    {
+        $tables = config('permission.table_names');
+        $permissionKey = app(PermissionRegistrar::class)->pivotPermission;
+
+        $strays = Permission::where('crm_permission', 1)
+            ->where('guard_name', '!=', $guard)
+            ->whereNotIn('id', DB::table($tables['role_has_permissions'])->select($permissionKey))
+            ->whereNotIn('id', DB::table($tables['model_has_permissions'])->select($permissionKey))
+            ->get();
+
+        foreach ($strays as $permission) {
+            // Unless the name is taken there, by a permission of the host's.
+            if (! Permission::where(['name' => $permission->name, 'guard_name' => $guard])->exists()) {
+                $permission->update(['guard_name' => $guard]);
+            }
+        }
+    }
+
+    /**
+     * Create a global CRM role, or bring an existing one up to date.
+     *
+     * A role created here gets all of its defaults. A role that already exists
+     * gets only the defaults no CRM role held yet, so a permission the host has
+     * removed from it is not handed back. Owner is the exception: it always
+     * holds every CRM permission.
+     *
+     * Only CRM permissions on the role's own guard are ever granted. The
+     * permissions table is the host's as well, and Spatie throws on a
+     * permission from another guard.
+     *
+     * @param  list<string>|null  $defaults  null for every CRM permission
+     * @param  list<int>  $new  ids of the permissions that have not been handed out yet
+     * @param  string  $guard  the guard for a role created here
+     */
+    protected function seedRole(string $name, ?array $defaults, array $new, string $guard): void
+    {
+        $attributes = ['name' => $name, 'crm_role' => 1];
+
         if (config('permission.teams')) {
-            $roleArray = ['name' => 'Owner', 'crm_role' => 1, 'team_id' => null];
-        } else {
-            $roleArray = ['name' => 'Owner', 'crm_role' => 1];
+            $attributes['team_id'] = null;
         }
 
-        $role = Role::firstOrCreate($roleArray)
-            ->givePermissionTo(Permission::all());
+        $role = Role::firstOrCreate($attributes, ['guard_name' => $guard]);
 
-        if (config('permission.teams')) {
-            $roleArray = ['name' => 'Admin', 'crm_role' => 1, 'team_id' => null];
-        } else {
-            $roleArray = ['name' => 'Admin', 'crm_role' => 1];
+        $permissions = Permission::where('crm_permission', 1)
+            ->where('guard_name', $role->guard_name)
+            ->when($defaults !== null, fn ($query) => $query->whereIn('name', $defaults))
+            ->when(
+                ! $role->wasRecentlyCreated && $name !== 'Owner',
+                fn ($query) => $query->whereIn('id', $new)
+            )
+            ->get();
+
+        if ($permissions->isNotEmpty()) {
+            $role->givePermissionTo($permissions);
         }
-
-        $role = Role::firstOrCreate($roleArray)
-            ->givePermissionTo(Permission::all());
-
-        if (config('permission.teams')) {
-            $roleArray = ['name' => 'Manager', 'crm_role' => 1, 'team_id' => null];
-        } else {
-            $roleArray = ['name' => 'Manager', 'crm_role' => 1];
-        }
-
-        $role = Role::firstOrCreate($roleArray)
-            ->givePermissionTo([
-                'create crm leads',
-                'view crm leads',
-                'edit crm leads',
-                'delete crm leads',
-                'create crm deals',
-                'view crm deals',
-                'edit crm deals',
-                'delete crm deals',
-                'create crm quotes',
-                'view crm quotes',
-                'edit crm quotes',
-                'delete crm quotes',
-                'create crm orders',
-                'view crm orders',
-                'edit crm orders',
-                'delete crm orders',
-                'create crm people',
-                'view crm people',
-                'edit crm people',
-                'delete crm people',
-                'create crm organizations',
-                'view crm organizations',
-                'edit crm organizations',
-                'delete crm organizations',
-                'create crm contacts',
-                'view crm contacts',
-                'edit crm contacts',
-                'delete crm contacts',
-                'create crm activities',
-                'view crm activities',
-                'edit crm activities',
-                'delete crm activities',
-                'create crm tasks',
-                'view crm tasks',
-                'edit crm tasks',
-                'delete crm tasks',
-                'create crm notes',
-                'view crm notes',
-                'edit crm notes',
-                'delete crm notes',
-                'create crm calls',
-                'view crm calls',
-                'edit crm calls',
-                'delete crm calls',
-                'create crm meetings',
-                'view crm meetings',
-                'edit crm meetings',
-                'delete crm meetings',
-                'create crm lunches',
-                'view crm lunches',
-                'edit crm lunches',
-                'delete crm lunches',
-                'create crm files',
-                'view crm files',
-                'edit crm files',
-                'delete crm files',
-                'create crm invoices',
-                'view crm invoices',
-                'edit crm invoices',
-                'delete crm invoices',
-                'create crm deliveries',
-                'view crm deliveries',
-                'edit crm deliveries',
-                'delete crm deliveries',
-                'create crm purchase orders',
-                'view crm purchase orders',
-                'edit crm purchase orders',
-                'delete crm purchase orders',
-                'create crm pipelines',
-                'view crm pipelines',
-                'edit crm pipelines',
-                'delete crm pipelines',
-                'view crm chat',
-                'reply crm chat',
-                'delete crm chat',
-                'manage crm chat widgets',
-                'create crm email-campaigns',
-                'view crm email-campaigns',
-                'edit crm email-campaigns',
-                'delete crm email-campaigns',
-                'create crm email-templates',
-                'view crm email-templates',
-                'edit crm email-templates',
-                'delete crm email-templates',
-                'create crm sms-campaigns',
-                'view crm sms-campaigns',
-                'edit crm sms-campaigns',
-                'delete crm sms-campaigns',
-                'create crm sms-templates',
-                'view crm sms-templates',
-                'edit crm sms-templates',
-                'delete crm sms-templates',
-                'create crm features',
-                'view crm features',
-                'edit crm features',
-                'delete crm features',
-                'manage crm feature statuses',
-            ]);
-
-        if (config('permission.teams')) {
-            $roleArray = ['name' => 'Employee', 'crm_role' => 1, 'team_id' => null];
-        } else {
-            $roleArray = ['name' => 'Employee', 'crm_role' => 1];
-        }
-
-        $role = Role::firstOrCreate($roleArray)
-            ->givePermissionTo([
-                'create crm leads',
-                'view crm leads',
-                'edit crm leads',
-                'delete crm leads',
-                'create crm deals',
-                'view crm deals',
-                'edit crm deals',
-                'delete crm deals',
-                'create crm quotes',
-                'view crm quotes',
-                'edit crm quotes',
-                'delete crm quotes',
-                'create crm orders',
-                'view crm orders',
-                'edit crm orders',
-                'delete crm orders',
-                'create crm people',
-                'view crm people',
-                'edit crm people',
-                'delete crm people',
-                'create crm organizations',
-                'view crm organizations',
-                'edit crm organizations',
-                'delete crm organizations',
-                'create crm contacts',
-                'view crm contacts',
-                'edit crm contacts',
-                'delete crm contacts',
-                'create crm activities',
-                'view crm activities',
-                'edit crm activities',
-                'delete crm activities',
-                'create crm tasks',
-                'view crm tasks',
-                'edit crm tasks',
-                'delete crm tasks',
-                'create crm notes',
-                'view crm notes',
-                'edit crm notes',
-                'delete crm notes',
-                'create crm calls',
-                'view crm calls',
-                'edit crm calls',
-                'delete crm calls',
-                'create crm meetings',
-                'view crm meetings',
-                'edit crm meetings',
-                'delete crm meetings',
-                'create crm lunches',
-                'view crm lunches',
-                'edit crm lunches',
-                'delete crm lunches',
-                'create crm files',
-                'view crm files',
-                'edit crm files',
-                'delete crm files',
-                'create crm invoices',
-                'view crm invoices',
-                'edit crm invoices',
-                'delete crm invoices',
-                'create crm deliveries',
-                'view crm deliveries',
-                'edit crm deliveries',
-                'delete crm deliveries',
-                'create crm purchase orders',
-                'view crm purchase orders',
-                'edit crm purchase orders',
-                'delete crm purchase orders',
-                'create crm customers',
-                'view crm customers',
-                'edit crm customers',
-                'delete crm customers',
-                'create crm pipelines',
-                'view crm pipelines',
-                'edit crm pipelines',
-                'delete crm pipelines',
-                'view crm chat',
-                'reply crm chat',
-                'create crm features',
-                'view crm features',
-                'edit crm features',
-                'delete crm features',
-            ]);
     }
 }

@@ -1,5 +1,10 @@
 <?php
 
+use Illuminate\Auth\Middleware\Authenticate;
+use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Routing\Middleware\SubstituteBindings;
+use VentureDrake\LaravelCrm\Http\Middleware\ForceJsonResponse;
+use VentureDrake\LaravelCrm\Http\Middleware\SetApiTeamContext;
 use VentureDrake\LaravelCrm\Models\Lead;
 use VentureDrake\LaravelCrm\Models\LeadStatus;
 use VentureDrake\LaravelCrm\Models\Organization;
@@ -170,3 +175,49 @@ test('Without X-Team-ID the request falls back to current_team_id', function () 
     expect($titles)->toContain('Team 2 Lead B');
     expect($titles)->not->toContain('Team 1 Lead');
 });
+
+/*
+ * Scenario (e): the record in the URL is looked up in the team of X-Team-ID.
+ * It was looked up in the user's own team, before the header was read, so a
+ * record of one team was checked against the permissions of the other.
+ */
+test('X-Team-ID selects the team for a record in the URL as well', function () {
+    $user = teamScopingUser([1, 2], currentTeamId: 1);
+    $headers = teamScopingHeaders($user, teamId: 2);
+
+    $own = Lead::create(['title' => 'Team 1 Lead', 'team_id' => 1]);
+    $named = Lead::create(['title' => 'Team 2 Lead', 'team_id' => 2]);
+
+    $this->withHeaders($headers)->getJson('/crm/api/v2/leads/'.$named->external_id)
+        ->assertOk()
+        ->assertJsonPath('data.title', 'Team 2 Lead');
+
+    foreach (['getJson', 'putJson', 'deleteJson'] as $method) {
+        app('auth')->forgetGuards();
+        $this->withHeaders($headers)->{$method}('/crm/api/v2/leads/'.$own->external_id)->assertNotFound();
+    }
+
+    app('auth')->forgetGuards();
+    $this->withHeaders($headers)->deleteJson('/crm/api/v2/leads/'.$named->external_id)->assertNoContent();
+
+    expect(Lead::allTeams()->pluck('title')->all())->toBe(['Team 1 Lead']);
+});
+
+test('the team middleware runs after the login check and before the route bindings', function (bool $kernelChangedLater) {
+    // A provider that boots after the CRM's and changes the kernel makes it
+    // write its own priority list to the router again.
+    if ($kernelChangedLater) {
+        app(Kernel::class)->prependToMiddlewarePriority(ForceJsonResponse::class);
+    }
+
+    $route = app('router')->getRoutes()->getByName('laravel-crm.api.v2.leads.show');
+    $middleware = array_map(fn ($name) => explode(':', $name)[0], app('router')->gatherRouteMiddleware($route));
+    $position = fn (string $class) => array_search($class, $middleware, true);
+
+    expect($position(SetApiTeamContext::class))
+        ->toBeGreaterThan($position(Authenticate::class))
+        ->toBeLessThan($position(SubstituteBindings::class));
+})->with([
+    'as booted' => [false],
+    'after a later change to the kernel' => [true],
+]);

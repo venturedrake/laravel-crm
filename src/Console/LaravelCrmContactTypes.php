@@ -2,14 +2,14 @@
 
 namespace VentureDrake\LaravelCrm\Console;
 
-use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Composer;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use VentureDrake\LaravelCrm\Console\Concerns\SeedsTeamLookups;
 
 class LaravelCrmContactTypes extends Command
 {
+    use SeedsTeamLookups;
+
     /**
      * The name and signature of the console command.
      *
@@ -44,43 +44,17 @@ class LaravelCrmContactTypes extends Command
 
     /**
      * Execute the console command.
-     *
-     * @return mixed
      */
-    public function handle()
+    public function handle(): int
     {
         $this->info('Updating LaravelCRM Contact Types...');
 
-        if (! Schema::hasColumn('contact_types', 'team_id')) {
-            $this->info('Team ID column not present — skipping team contact type duplication.');
-
-            return;
-        }
-
-        foreach (DB::table('teams')->get() as $team) {
-            foreach (DB::table('contact_types')
-                ->whereNull('team_id')
-                ->get() as $contactType) {
-                $this->info('Inserting contact type '.$contactType->name.' for team '.$team->name);
-
-                $teamContactType = DB::table('contact_types')->where([
-                    'name' => $contactType->name,
-                    'description' => $contactType->description,
-                    'team_id' => $team->id,
-                ])->first();
-
-                if (! $teamContactType) {
-                    DB::table('contact_types')->insert([
-                        'name' => $contactType->name,
-                        'description' => $contactType->description,
-                        'team_id' => $team->id,
-                        'created_at' => Carbon::now(),
-                        'updated_at' => Carbon::now(),
-                    ]);
-                }
-            }
+        if (($exitCode = $this->seedTeamLookups('contact_types', 'contact types')) !== self::SUCCESS) {
+            return $exitCode;
         }
 
         $this->info('LaravelCRM Contact Types Update Complete.');
+
+        return self::SUCCESS;
     }
 }

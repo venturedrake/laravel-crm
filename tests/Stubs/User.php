@@ -62,7 +62,7 @@ class User extends Authenticatable
      * ~800 pre-existing tests keep passing, and explicit when a test needs to
      * exercise a role-gated branch (e.g. the Owner escalation guard).
      */
-    public function hasRole($roles, $guard = null): bool
+    public function hasRole($roles, ?string $guard = null): bool
     {
         $raw = $this->attributes['crm_roles'] ?? null;
 

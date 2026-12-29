@@ -21,6 +21,7 @@ use VentureDrake\LaravelCrm\Models\Phone;
 use VentureDrake\LaravelCrm\Models\Role;
 use VentureDrake\LaravelCrm\Models\Team;
 use VentureDrake\LaravelCrm\Models\UserInvitation;
+use VentureDrake\LaravelCrm\Scopes\BelongsToTeamsScope;
 
 class UserController extends Controller
 {
@@ -372,7 +373,7 @@ class UserController extends Controller
      */
     public function showAcceptInvite(string $code)
     {
-        $invitation = UserInvitation::query()->where('code', $code)->first();
+        $invitation = $this->findInvitation($code);
 
         if (! $invitation || ! $invitation->isValid()) {
             return response()->view('laravel-crm::users.invalid-invite', [], 404);
@@ -401,6 +402,19 @@ class UserController extends Controller
         return view('laravel-crm::users.accept-invite', [
             'invitation' => $invitation,
         ]);
+    }
+
+    /**
+     * Whichever team it is for: the invitee is usually not in that team yet,
+     * and may be in another or in none. The code is what authorises them, and
+     * their email is checked against the invitation's.
+     */
+    protected function findInvitation($code): ?UserInvitation
+    {
+        return UserInvitation::query()
+            ->withoutGlobalScope(BelongsToTeamsScope::class)
+            ->where('code', $code)
+            ->first();
     }
 
     /**
@@ -443,7 +457,7 @@ class UserController extends Controller
      */
     public function acceptInvite(Request $request, string $code)
     {
-        $invitation = UserInvitation::query()->where('code', $code)->first();
+        $invitation = $this->findInvitation($code);
 
         if (! $invitation || ! $invitation->isValid()) {
             return response()->view('laravel-crm::users.invalid-invite', [], 404);

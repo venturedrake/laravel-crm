@@ -53,7 +53,9 @@ return [
     | user can switch to (typically Jetstream or a starter kit's App\Models\Team).
     | When set, the "+ New team" link in the CRM header uses this model to
     | create the team, then switches the user's current team to it.
-    | Leave null to auto-detect via the user's ownedTeams() relationship.
+    | laravelcrm:install and laravelcrm:update use it to find existing teams.
+    | Leave null to auto-detect via the user's currentTeam() relationship, and
+    | then its ownedTeams() relationship.
     |
     */
 

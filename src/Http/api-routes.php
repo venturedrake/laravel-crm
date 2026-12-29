@@ -18,14 +18,16 @@ use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\QuoteController;
  * This file is loaded by LaravelCrmServiceProvider::registerRoutes() under
  * the `crm/api/v2` prefix with the `api`, `laravel-crm.api.json`, and
  * `throttle:laravel-crm-api` middleware applied. Authenticated routes layer
- * `auth:sanctum`, `crm-api`, and `laravel-crm.api.team` on top.
+ * `auth:sanctum`, `crm-api`, `laravel-crm.api.team` and `laravel-crm.api.xero`
+ * on top, in that order: the last picks the Xero account of the team that the
+ * one before it reads from X-Team-ID.
  */
 
 Route::post('auth/token', [AuthController::class, 'issueToken'])
     ->middleware('throttle:6,1')
     ->name('laravel-crm.api.v2.auth.token.issue');
 
-Route::middleware(['auth:sanctum', 'crm-api', 'laravel-crm.api.team'])->group(function () {
+Route::middleware(['auth:sanctum', 'crm-api', 'laravel-crm.api.team', 'laravel-crm.api.xero'])->group(function () {
     Route::get('auth/me', [AuthController::class, 'me'])
         ->name('laravel-crm.api.v2.auth.me');
 
