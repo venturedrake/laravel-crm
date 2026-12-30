@@ -98,6 +98,40 @@ test('the role pages show the users of the current team only', function () {
         ->and(Role::with('users')->find(($this->shared)('Owner')->id)->users->modelKeys())->toBe([$this->ann->id]);
 });
 
+test('a team\'s own role has the users of its team, whichever team is current', function (string $current) {
+    $copy = $this->copyRolesToTeam($this->acme, ['Manager'])['Manager'];
+    $cy = $this->createMember($this->acme, name: 'Cy');
+    $this->assignRoleId($cy, $copy, $this->acme);
+    // Never had any effect: the role of one team, given in another.
+    $this->assignRoleId($this->bob, $copy, $this->globex);
+    app(PermissionRegistrar::class)->setPermissionsTeamId(['its own' => $this->acme, 'another' => $this->globex, 'none' => null][$current]);
+
+    expect(Role::find($copy)->users->modelKeys())->toBe([$cy->id])
+        ->and(Role::with('users')->find($copy)->users->modelKeys())->toBe([$cy->id])
+        ->and(Role::select('id', 'name')->find($copy)->users->modelKeys())->toBe([$cy->id])
+        ->and(Role::withCount('users')->find($copy)->users_count)->toBe(1)
+        ->and(Role::whereKey($copy)->whereHas('users', fn ($users) => $users->whereKey($cy->id))->exists())->toBeTrue()
+        ->and(Role::whereKey($copy)->whereHas('users', fn ($users) => $users->whereKey($this->bob->id))->exists())->toBeFalse();
+})->with(['its own', 'another', 'none']);
+
+test('a role of the application still has the users of every team', function () {
+    $host = DB::table('roles')->insertGetId(['name' => 'Accountant', 'guard_name' => 'web', 'crm_role' => 0, 'team_id' => null]);
+    $this->assignRoleId($this->ann, $host, $this->acme);
+    $this->assignRoleId($this->bob, $host, $this->globex);
+    $names = fn (Role $role) => $role->users->pluck('name')->sort()->values()->all();
+
+    foreach ([null, $this->acme] as $team) {
+        app(PermissionRegistrar::class)->setPermissionsTeamId($team);
+        $crm = $team ? ['Ann'] : [];
+
+        expect($names(Role::find($host)))->toBe(['Ann', 'Bob'])
+            ->and($names(($this->shared)('Owner')))->toBe($crm)
+            // Loaded for both at once.
+            ->and(Role::with('users')->whereKey([$host, ($this->shared)('Owner')->id])->get()->keyBy('name')->map($names)->all())
+            ->toEqual(['Accountant' => ['Ann', 'Bob'], 'Owner' => $crm]);
+    }
+});
+
 test('deleting a role still detaches the users of every team', function () {
     $role = Role::create(['name' => 'Payroll', 'team_id' => null]);
     $this->assignRoleId($this->ann, $role->id, $this->acme);

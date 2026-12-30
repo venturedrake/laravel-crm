@@ -6,8 +6,9 @@ use App\User;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Throwable;
+use VentureDrake\LaravelCrm\Support\CrmSchema;
+use VentureDrake\LaravelCrm\Support\TeamMembership;
 
 trait ResolvesFeatureRecipients
 {
@@ -20,7 +21,7 @@ trait ResolvesFeatureRecipients
         $morphKey = config('permission.column_names.model_morph_key', 'model_id');
 
         try {
-            if (! Schema::hasTable($modelHasRoles) || ! Schema::hasTable($roleTable)) {
+            if (! CrmSchema::hasTable($modelHasRoles) || ! CrmSchema::hasTable($roleTable)) {
                 return collect();
             }
         } catch (Throwable $e) {
@@ -31,9 +32,11 @@ trait ResolvesFeatureRecipients
             ->join($roleTable, $modelHasRoles.'.role_id', '=', $roleTable.'.id')
             ->where($roleTable.'.name', 'Owner');
 
-        if (Schema::hasColumn($roleTable, 'crm_role')) {
+        if (CrmSchema::hasColumns($roleTable, ['crm_role'])) {
             $query->where($roleTable.'.crm_role', 1);
         }
+
+        $assignedPerTeam = true;
 
         if (config('laravel-crm.teams')) {
             if (! $teamId) {
@@ -42,7 +45,11 @@ trait ResolvesFeatureRecipients
                 return collect();
             }
 
-            $query->where($modelHasRoles.'.team_id', $teamId);
+            // Without Spatie's teams an assignment has no team, and makes someone
+            // an Owner in all of them. Go by the teams they belong to instead.
+            if ($assignedPerTeam = CrmSchema::hasColumns($modelHasRoles, ['team_id'])) {
+                $query->where($modelHasRoles.'.team_id', $teamId);
+            }
         }
 
         $userIds = $query->pluck($modelHasRoles.'.'.$morphKey);
@@ -52,6 +59,10 @@ trait ResolvesFeatureRecipients
         }
 
         $users = $userModel::whereIn('id', $userIds)->get();
+
+        if (! $assignedPerTeam) {
+            $users = $users->filter(fn ($user) => in_array($teamId, TeamMembership::teamIds($user) ?? [$user->currentTeam?->id], false));
+        }
 
         return $users->reject(fn ($user) => empty($user->email))->values();
     }

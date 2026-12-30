@@ -99,6 +99,22 @@ class UserIndex extends Component
         ];
     }
 
+    /**
+     * The chosen roles, and the shared roles that they are copies of. Up to 2.7.9
+     * a user could be given the shared role in a team with a copy of it, and the
+     * filter offers only the copy.
+     *
+     * @return list<int|string>
+     */
+    protected function filteredRoleIds(): array
+    {
+        return Role::crm()->whereKey($this->role_id)->get()
+            ->flatMap(fn (Role $role) => [$role->getKey(), $role->sharedVersion()?->getKey()])
+            ->filter()
+            ->values()
+            ->all();
+    }
+
     public function users(): LengthAwarePaginator
     {
         // The role cell reads the user's first role; without this it is a query
@@ -108,7 +124,7 @@ class UserIndex extends Component
                 $q->where('name', 'like', "%$this->search%");
             })
             ->when($this->crm_access !== null && $this->crm_access !== '', fn (Builder $q) => $q->where('crm_access', (bool) $this->crm_access))
-            ->when($this->role_id, fn (Builder $q) => $q->whereHas('roles', fn (Builder $q) => $q->where('crm_role', 1)->whereIn('roles.id', $this->role_id)))
+            ->when($this->role_id, fn (Builder $q) => $q->whereHas('roles', fn (Builder $q) => $q->where('crm_role', 1)->whereIn('roles.id', $this->filteredRoleIds())))
             // Mirrors the team scoping in pendingInvitationsQuery(). Without it a
             // Team A admin lists every user in the host application and the delete
             // button then 403s on a row they can see. Users are not team-scoped by a

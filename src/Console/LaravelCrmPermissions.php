@@ -4,6 +4,7 @@ namespace VentureDrake\LaravelCrm\Console;
 
 use Illuminate\Console\Command;
 use Spatie\Permission\PermissionRegistrar;
+use Throwable;
 use VentureDrake\LaravelCrm\Support\SharedRoles;
 
 /**
@@ -49,17 +50,37 @@ class LaravelCrmPermissions extends Command
         }
 
         $new = array_map('intval', array_filter(explode(',', (string) $this->option('created'))));
+        $failed = 0;
+
+        // Each copy notes what it has been offered, in the transaction that
+        // gives it the new permissions. A team that fails, or that this run
+        // never reaches, has noted nothing, and gets them on the next run.
+        $retried = SharedRoles::latestPermission() !== null;
+        SharedRoles::startTracking($new);
 
         try {
             foreach (SharedRoles::teamPages() as $teamIds) {
                 foreach ($teamIds as $teamId) {
-                    foreach (SharedRoles::bringUpToDate($teamId, $new) as $role => $permissions) {
-                        $this->info("Team #{$teamId}, role {$role}: ".implode(', ', $permissions));
+                    try {
+                        foreach (SharedRoles::bringUpToDate($teamId, $new) as $role => $permissions) {
+                            $this->info("Team #{$teamId}, role {$role}: ".implode(', ', $permissions));
+                        }
+                    } catch (Throwable $e) {
+                        $failed++;
+                        $this->error("Team #{$teamId} was not changed: ".$e->getMessage());
                     }
                 }
             }
         } finally {
             app(PermissionRegistrar::class)->forgetCachedPermissions();
+        }
+
+        if ($failed > 0) {
+            $this->error("{$failed} teams could not be changed. The others are done, and ".($retried
+                ? 'the next run tries these again.'
+                : 'laravelcrm:consolidate-roles lists what the roles of these lack.'));
+
+            return self::FAILURE;
         }
 
         $this->info('LaravelCRM Permissions Update Complete.');

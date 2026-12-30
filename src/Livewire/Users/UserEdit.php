@@ -39,7 +39,13 @@ class UserEdit extends Component
         // touched the field -- making the whole record unsaveable, name and phone
         // included. Leaving it null is a safe no-op: save() only removes and reassigns
         // when a role was actually chosen.
-        $currentRole = $this->user->roles()->where('crm_role', 1)->first();
+        // Loaded again because the relation returns the application's role model,
+        // which may be Spatie's own.
+        $currentRole = Role::find($this->user->roles()->where('crm_role', 1)->first()?->getKey());
+
+        // Up to 2.7.9 a user could be given the shared role in a team with a copy
+        // of it. The team only sees its copy.
+        $currentRole = $currentRole?->versionFor(auth()->user()?->currentTeam?->id);
 
         $this->role = $currentRole && Role::assignableBy()->whereKey($currentRole->getKey())->exists()
             ? $currentRole->getKey()
@@ -94,7 +100,7 @@ class UserEdit extends Component
 
         // Vet the role before any of the record is persisted -- otherwise a 403
         // still commits the name/email/crm_access changes. See UserCreate::save().
-        $role = $this->role ? Role::assignable()->find($this->role) : null;
+        $role = $this->role ? Role::assignable()->find(Role::idForTeam($this->role)) : null;
 
         abort_if($role && $role->name === 'Owner' && ! auth()->user()->hasRole('Owner'), 403);
 

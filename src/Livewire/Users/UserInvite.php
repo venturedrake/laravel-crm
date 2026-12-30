@@ -80,7 +80,7 @@ class UserInvite extends Component
                 'required',
                 function (string $attribute, $value, $fail) {
                     $exists = Role::assignableBy()
-                        ->whereKey($value)
+                        ->whereKey(Role::idForTeam($value))
                         ->exists();
 
                     if (! $exists) {
@@ -100,7 +100,7 @@ class UserInvite extends Component
         $invitation = DB::transaction(function () use ($data) {
             $invitation = UserInvitation::create([
                 'email' => $data['email'],
-                'role_id' => $data['role_id'],
+                'role_id' => Role::idForTeam($data['role_id']),
                 'team_id' => $this->currentTeamId(),
                 'invited_by' => auth()->id(),
                 'last_sent_at' => now(),

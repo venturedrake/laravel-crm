@@ -25,12 +25,16 @@ class RoleEdit extends Component
 
     public function save()
     {
-        $this->authorize('update', $this->role);
+        // Someone else of the team may have customised the shared role since this
+        // form was opened. The change is then made to the copy.
+        $role = $this->role->versionFor(auth()->user()?->currentTeam?->id);
+
+        $this->authorize('update', $role);
 
         $this->validate();
 
         try {
-            $role = app(RoleService::class)->update($this->role, $this->roleData());
+            $role = app(RoleService::class)->update($role, $this->roleData());
         } catch (ValidationException $e) {
             if (isset($e->errors()['role'])) {
                 $this->error($e->getMessage());

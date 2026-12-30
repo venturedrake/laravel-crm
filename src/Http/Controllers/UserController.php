@@ -72,7 +72,7 @@ class UserController extends Controller
         // caller that skips the form request -- but it has to abort before the
         // forceCreate() or a 403 leaves an orphaned, role-less user behind and burns
         // the email address against the unique index.
-        $role = $request->role ? Role::assignable()->find($request->role) : null;
+        $role = $request->role ? Role::assignable()->find(Role::idForTeam($request->role)) : null;
 
         abort_if($role && $role->name === 'Owner' && ! auth()->user()->hasRole('Owner'), 403);
 
@@ -162,7 +162,7 @@ class UserController extends Controller
     public function update(UpdateUserRequest $request, User $user)
     {
         // Vet the role before any of the record is persisted -- see store().
-        $role = $request->role ? Role::assignable()->find($request->role) : null;
+        $role = $request->role ? Role::assignable()->find(Role::idForTeam($request->role)) : null;
 
         abort_if($role && $role->name === 'Owner' && ! auth()->user()->hasRole('Owner'), 403);
 

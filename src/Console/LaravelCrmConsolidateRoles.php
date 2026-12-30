@@ -13,7 +13,8 @@ use VentureDrake\LaravelCrm\Support\SharedRoles;
 
 /**
  * Up to 2.7.9 every team got its own copy of the default roles. This puts the
- * shared role in the place of each copy that a team has not changed.
+ * shared role in the place of each copy that a team has not changed: one with
+ * the same permissions, and no description of its own.
  *
  * It has to run on an install that is out of memory already, so it goes through
  * SharedRoles, which loads no Spatie models and no permission links.
@@ -44,6 +45,12 @@ class LaravelCrmConsolidateRoles extends Command
 
     protected int $failed;
 
+    /** @var list<array{0: string, 1: string}> the application's foreign keys to roles that are not in role_id_columns */
+    protected array $foreignKeys;
+
+    /** @var array<string, int> rows that refer to a copy that would be merged, by such a column */
+    protected array $referring;
+
     /**
      * Execute the console command.
      */
@@ -67,6 +74,8 @@ class LaravelCrmConsolidateRoles extends Command
         // Artisan may run the same instance twice.
         $this->totals = ['roles' => 0, 'links' => 0, 'assignments' => 0, 'kept' => 0];
         $this->dropped = $this->failed = 0;
+        $this->foreignKeys = SharedRoles::foreignKeyColumns($hostColumns);
+        $this->referring = [];
 
         $force = $this->option('force') && ! $this->option('dry-run');
         $removeAppPermissions = (bool) $this->option('remove-app-permissions');
@@ -78,7 +87,10 @@ class LaravelCrmConsolidateRoles extends Command
 
                 // Only now. Copies that hold the same application permissions as
                 // the shared role are gone, and those without are the same as
-                // the shared role once it has lost them too.
+                // the shared role once it has lost them too. Not when a team has
+                // failed: its copies would look customised, and keep them.
+                $removeAppPermissions = $removeAppPermissions && $this->failed === 0;
+
                 if ($removeAppPermissions && $appPermissions !== []) {
                     SharedRoles::removeApplicationPermissions();
                     $this->merge($hostColumns);
@@ -100,12 +112,20 @@ class LaravelCrmConsolidateRoles extends Command
             ['Customised copies kept', $this->totals['kept']],
         ]);
 
+        foreach ($this->referring as $column => $rows) {
+            $this->error("{$rows} rows of \"{$column}\" refer to copies that would be merged. Their teams will fail, so that those rows are not lost. Add the column to \"role_id_columns\" in config/laravel-crm.php first, or move the rows in a listener for VentureDrake\LaravelCrm\Events\RoleReplaced.");
+        }
+
         if ($this->dropped > 0) {
             $this->line("{$this->dropped} user assignments ".($force ? 'were' : 'would be').' removed: they gave a user the role of one team in another, which never had any effect.');
         }
 
         if ($this->failed > 0) {
             $this->error("{$this->failed} teams could not be changed, and keep their copies. The others are done, and you can run this again.");
+
+            if ($this->option('remove-app-permissions') && ! $removeAppPermissions && $appPermissions !== []) {
+                $this->error('The shared roles still hold your application\'s permissions, because the copies of every team have to be merged first. Run this again with the same options once the cause is fixed.');
+            }
 
             return self::FAILURE;
         }
@@ -136,7 +156,7 @@ class LaravelCrmConsolidateRoles extends Command
                         $copies = SharedRoles::copies([$teamId])->where('identical', true);
                         $assignments = SharedRoles::countAssignments($copies->pluck('id')->all());
 
-                        SharedRoles::replaceCopies($copies->pluck('shared_id', 'id')->all(), $teamId, $hostColumns);
+                        SharedRoles::replaceCopies($copies->pluck('shared_id', 'id')->all(), $teamId, $hostColumns, $this->foreignKeys);
 
                         return [$copies, $assignments];
                     });
@@ -164,6 +184,12 @@ class LaravelCrmConsolidateRoles extends Command
             $copies = $this->mergeable($page, $removeAppPermissions);
 
             $this->count($copies, SharedRoles::countAssignments($copies->pluck('id')->all()));
+
+            foreach ($this->foreignKeys as [$table, $column]) {
+                if ($rows = DB::table($table)->whereIn($column, $copies->pluck('id'))->count()) {
+                    $this->referring[$table.'.'.$column] = ($this->referring[$table.'.'.$column] ?? 0) + $rows;
+                }
+            }
         }
     }
 
@@ -212,7 +238,15 @@ class LaravelCrmConsolidateRoles extends Command
                     array_values(SharedRoles::differences($copy, $removeAppPermissions))
                 );
 
+                // The team wrote it, and it would be gone with the copy.
+                $differences[] = $copy->own_description ? 'has another description' : null;
+
                 $this->line("Kept: team #{$copy->team_id}, role {$copy->name} ".implode('; ', array_filter($differences)));
+
+                // Nobody can save an Owner role, and its users are Owners either way.
+                if ($copy->name !== 'Owner' && $users = SharedRoles::countUsers($copy->shared_id, $copy->team_id)) {
+                    $this->warn("Team #{$copy->team_id} has {$users} users with the shared role {$copy->name} instead of its own. Saving the role in the CRM moves them to it.");
+                }
             }
         }
     }
@@ -228,7 +262,7 @@ class LaravelCrmConsolidateRoles extends Command
             $this->warn("The shared role {$role} {$holds} these permissions of your application: ".implode(', ', $names).'.');
         }
 
-        if ($permissions !== [] && ! $remove) {
+        if ($permissions !== [] && ! $this->option('remove-app-permissions')) {
             $this->warn('Its users have them in every team, and copies without them are kept. Add --remove-app-permissions to take them away from the shared roles.');
         }
     }

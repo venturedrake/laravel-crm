@@ -115,7 +115,8 @@ It leaves published migrations that have already run, permissions you removed fr
 data you changed as they are.
 
 With teams on, an install from before the default roles were shared may have to run
-`php artisan laravelcrm:consolidate-roles` first. See the
+`php artisan laravelcrm:consolidate-roles --force` first. Without `--force` it only shows what it
+would change. See the
 [upgrade notes](docs/upgrading.md#teams-share-the-default-roles).
 
 Two commands, because they need different permissions and run at different times:

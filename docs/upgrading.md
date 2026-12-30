@@ -119,7 +119,8 @@ columns out of a new database without an error. See
 one team only. The `config/permission.php` that the CRM publishes turns on Spatie's with `LARAVEL_CRM_TEAMS`. If
 yours is your own, set `'teams' => true` in it first; if you have none, publish Spatie's and set it
 there. Otherwise the update does not stop, but teams cannot have roles of their own, a user's role applies in
-every team, and the `permission:setup-teams` command below refuses to run.
+every team, no roles can be given to users in the CRM, and the `permission:setup-teams` command below
+refuses to run.
 
 The CRM needs the `team_id` column that Spatie's `add_teams_fields` migration adds to `roles`, and with
 both settings on, `laravelcrm:update` stops if it is missing. If
@@ -152,6 +153,8 @@ everyone, and every role a user holds counts for the team with id 1 only. After 
    setting with SQL: settings are cached for an hour.
 
 Users keep the roles they hold, in the team you set for them. There is nothing to change in `role_id`.
+Whoever creates a team while signed in becomes its Owner at once. If they were an Owner already, moving
+their old row in `model_has_roles` to that team fails with a duplicate key: delete the old row instead.
 
 Existing records lose their labels, types, industries and tax rates. Choose them again from the
 team's own.
@@ -290,7 +293,7 @@ It is safe to run on an application that has customised the CRM. It changes only
   do without on `roles`, `permissions` and `users` are added either way.
 - **Roles.** Permissions the CRM did not create are never granted. A permission you removed from
   Admin, Manager, Employee or a team's role stays removed. Permissions that are new in the release
-  are granted to the roles that hold them by default, but not to a role that a team has customised. So
+  are granted to the roles that hold them by default, but not to a role whose permissions a team has changed. So
   are permissions that an earlier update created but failed to hand out. Owner always has every CRM permission. A default role that you
   delete or rename is created again, with its default permissions and no users: to switch one off,
   take its permissions away.
@@ -303,7 +306,12 @@ It is safe to run on an application that has customised the CRM. It changes only
 have none, which already happens when a team is created. Run them by hand if you need to.
 
 `laravelcrm:permissions` no longer makes roles for teams, and no longer gives back permissions that a team
-has removed. It only brings up to date the unchanged copies that earlier releases made.
+has removed. It only brings up to date the copies whose permissions a team has not changed. If it fails
+for a team, it says so, carries on with the others, and tries that team again on the next run or update.
+
+To tell a permission that never reached a copy from one that the team took away, each copy notes the
+newest permission it has been offered. A migration adds the column for that, `crm_permissions_seen`, to
+your `roles` table. A copy gets only permissions that are newer.
 
 ---
 
@@ -431,18 +439,29 @@ production database first.**
 
 **`laravelcrm:update` stops if there are more than 100 copies to merge**, before the CRM's migrations and
 with a non-zero exit code. An automated deploy of such an install stops there until you have run the
-command above. With 100 or fewer it goes on, and mentions them at the end.
+command above. With 100 or fewer it goes on, and mentions them at the end. A copy that a team has
+changed in the CRM does not count, also when it changed only the description.
 
 #### Copies that are kept
 
-A copy is merged if it has the same name, guard and permissions as the shared role. Any other copy is
-kept, and listed with what it lacks or has extra. Its description is not compared: a copy that
-differs only in that is merged, and the description is lost.
+A copy is merged if it has the same name, guard, permissions and description as the shared role. Any
+other copy is kept, and listed with what it lacks or has extra, or as having another description.
 
 A team may have changed such a role on purpose, or an older update may have failed to give it new
 permissions. `laravelcrm:update` completes the ones where it can tell. Run
 `laravelcrm:consolidate-roles --force` again after it to merge those. For the others, someone in the
 team can choose **Reset to the default** on the role under **Settings → Roles**.
+
+**An Owner role cannot be reset there.** After the update, a team's copy of it is kept only when it does
+not hold the same permissions of your application as the shared one. If it lacks some, use
+[`--remove-app-permissions`](#your-applications-permissions-on-the-shared-roles). If it has extra ones,
+take them away in your own code or with `php artisan tinker`, then run
+`laravelcrm:consolidate-roles --force` again.
+
+Up to 2.7.9 a user could be given the shared role in a team that has its own copy, for example by a CSV
+import. Such a user does not follow the team's changes to that role. The command lists the teams that have
+them, for the copies that it keeps. They move to the team's role when someone saves the role, or the user,
+in the CRM.
 
 #### What teams can change
 
@@ -450,11 +469,14 @@ team can choose **Reset to the default** on the role under **Settings → Roles*
   change either. Users move to the team's copy, and keep their role if the team resets it.
 - **Roles that a team has made itself** work as before, and can be deleted only when nobody has them.
 - **Someone who is not an Owner can only add permissions that they hold themselves**, to any role. They
-  can remove any.
+  can remove any. For the same reason they cannot reset or rename a customised role if that brings back
+  a default role with permissions that they do not hold.
 - **Only the CRM's permissions are offered.** Your application's own are not a team's to give out. A role
   that has some keeps them.
-- **A role that a team has customised no longer gets the permissions that a release adds.** Its admins can
-  add them, or reset the role. The update used to grant them.
+- **A role whose permissions a team has changed no longer gets the permissions that a release adds.** An
+  Owner can add them, or reset the role, and so can anyone else who holds those permissions and may edit
+  or delete roles. If it is the Admin role that was customised, its users do not hold them, so it takes an
+  Owner. The update used to grant them.
 
 #### Your application's permissions on the shared roles
 
@@ -472,6 +494,11 @@ This takes your application's permissions away from the shared CRM roles, and so
 them through one of those. Copies that hold the same ones are merged first and lose them as well. A team's
 copy that lacks only those is then the same as the shared role, and is merged too.
 
+If a copy that is the same as its shared role cannot be merged, nothing is taken away from the shared
+roles. If one that lacks only your application's permissions cannot be, the shared roles have lost them by
+then, and the command says so. Either way it exits non-zero: fix the cause that it names and run it again
+with the same options.
+
 #### Your own tables with role ids
 
 The CRM changes the role ids in its own tables and Spatie's. If you store one elsewhere, such as in
@@ -483,28 +510,47 @@ The CRM changes the role ids in its own tables and Spatie's. If you store one el
 
 This covers merging and resetting. When a team customises a shared role the column is not changed, because
 the shared id is also that of other teams. If you need that too, listen for
-`VentureDrake\LaravelCrm\Events\RoleReplaced`, which is fired in all three cases, inside the transaction
-and before the old role is deleted:
+`VentureDrake\LaravelCrm\Events\RoleReplaced`, which is fired whenever the CRM moves a team's users to
+another role, inside the transaction and before the old role is deleted:
 
 ```php
 Event::listen(function (RoleReplaced $event) {
     DB::table('team_user')
         ->where('team_id', $event->teamId)
-        ->where('role', $event->fromRoleId)
-        ->update(['role' => $event->toRoleId]);
+        ->where('role', (string) $event->fromRoleId)
+        ->update(['role' => (string) $event->toRoleId]);
 });
 ```
+
+Keep the casts if the column is text. Without them MySQL compares every value as a number, and one such as
+`editor` makes the query fail, and the CRM's change with it.
+
+- **A column with a foreign key to `roles` that you have not listed stops the change for that team.**
+  Deleting the copy would delete your rows, or empty the column, depending on the key. The command names
+  the column, also in the dry run, which still exits 0. With `--force` it leaves the team as it was and
+  exits non-zero. A reset in the CRM is refused, and the reason is logged. List the column, or move the
+  rows in the listener.
+- **If the column is part of a unique key, a row that would become a duplicate is deleted.** In a table
+  without a team, that is someone who holds the same role in two teams whose copies are both merged: one
+  row is left for them.
+- **List only tables of your own.** The CRM changes Spatie's tables and its invitations itself, and refuses
+  them here.
 
 **In your own code, a team's role is no longer always a row with its `team_id`.** Replace a lookup such as
 `Role::where('team_id', $team->id)->where('name', 'Admin')` by
 `VentureDrake\LaravelCrm\Models\Role::resolveForTeam('Admin', $team->id)`, which returns the team's own role
 if it has one and the shared role if not.
 
+**Use the result to read the role or to give it to a user, not to change it.** It is usually the shared
+role, so `givePermissionTo()`, `revokePermissionTo()`, `syncPermissions()` or `update()` on it changes the
+role for every team that has no copy. `$role->isShared()` tells you which one you have. To change a role
+for one team, customise it in the CRM first, and then change the team's copy.
+
 #### Views to re-publish
 
 If you have published the CRM's views, compare your copies of `role-form`, `role-index` and `role-show` in
 `livewire/settings/permissions/` with the new ones, and add `role-reset`. The old ones have no reset, and
-do not offer to edit Admin or a role in use.
+do not offer to edit Admin.
 
 ### Customisations are left alone
 
@@ -730,10 +776,19 @@ of those teams are
 [moved to the team's own pipeline stages](#the-per-team-backfill-rewrites-pipeline_stage_id-on-seven-tables).
 
 **If your application gives each new team its own roles**, check their names against the CRM's: Owner,
-Admin, Manager and Employee. The CRM no longer makes roles for a team, so yours no longer fail as
-duplicates. A role with `crm_role` set, the team's id and one of these names takes the place of the
-shared role in that team. One without `crm_role` is not used by the CRM, but Spatie finds a role by its
-name alone, so give it another name.
+Admin, Manager and Employee. **Give a role that is not meant for the CRM another name**, because Spatie
+finds a role by its name alone:
+
+- **Whoever holds a role named `Owner` counts as an Owner in the CRM**, also without `crm_role`. If they
+  may edit users there, they can give out the CRM's Owner role, and if they may edit roles, any CRM
+  permission.
+- `Role::create()` fails with `RoleAlreadyExists` for these names, as before: it finds the shared role.
+- `Role::findOrCreate()` returns the shared role. **Permissions that you then give it reach every team.**
+- With another of these names, and the team's id, that team cannot customise the CRM's role without
+  renaming it.
+
+A role with `crm_role` set, the team's id and one of these names takes the place of the shared role in that
+team.
 
 The `created` hooks in the model itself (`booted()`, `#[ObservedBy]`, `$dispatchesEvents`) run before the
 CRM's. If your model is `App\Models\Team` or `App\Team`, hooks registered in a service provider
@@ -2394,7 +2449,9 @@ exist at the moment they are seeded*.
 # 1. Creates any missing permission rows and grants the new ones to the stock roles.
 php artisan laravelcrm:update
 
-# …or, to re-run only the seeder without also migrating:
+# …or, to re-run only the seeder without also migrating. With teams on, the CRM's migrations of
+# this release must have run before, and step 2 has to follow: it hands the new permissions on to
+# the teams that have a copy of a role.
 php artisan db:seed --class="VentureDrake\LaravelCrm\Database\Seeders\LaravelCrmTablesSeeder" --force
 
 # 2. Multi-tenant (laravel-crm.teams = true) installs ONLY — run after step 1.
@@ -2413,18 +2470,22 @@ a role that has users, so for those use `php artisan tinker`:
 Spatie\Permission\Models\Role::where(['name' => 'Admin', 'crm_role' => 1])->first()->givePermissionTo('view crm monitors');
 ```
 
-With teams on, a team can have an Admin role of its own, so ask for the shared one. Every team that has
-not customised its Admin role gets the permission at once:
+With teams on, a team can have an Admin role of its own, so ask for the shared one. Every team that uses
+the shared Admin role gets the permission at once. A team with a copy of its own does not, and that
+includes the unchanged copies that releases up to 2.7.9 made. **Merge those first** with
+`php artisan laravelcrm:consolidate-roles --force`: after the grant they differ from the shared role, and
+are kept as customised.
 
 ```php
 Spatie\Permission\Models\Role::where(['name' => 'Admin', 'crm_role' => 1])->whereNull('team_id')->first()->givePermissionTo('view crm monitors');
 ```
 
 **`php artisan laravelcrm:permissions` is not a substitute for step 1.** Despite the name it
-creates no permissions — it hands *existing* grants of the shared CRM roles on to the unchanged copies
-that earlier releases gave to teams, so it only does anything when `laravel-crm.teams = true`. Run on a single-tenant install it
-prints `Teams config for multi-tenant support is not enabled.` and exits without changing
-anything. If that message is all you saw, the missing permissions are still missing: go back and
+creates no permissions — it completes the copies that earlier releases gave to teams, with the
+permissions of a release that never reached the team. It does not hand on a permission that you have
+granted to a shared role yourself. It only does anything when `laravel-crm.teams = true`. Run on a
+single-tenant install it prints `Teams config for multi-tenant support is not enabled.` and exits
+without changing anything. If that message is all you saw, the missing permissions are still missing: go back and
 run step 1.
 
 Verify before you deploy:

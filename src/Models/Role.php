@@ -5,6 +5,7 @@ namespace VentureDrake\LaravelCrm\Models;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Spatie\Permission\Models\Role as SpatieRole;
 use Spatie\Permission\PermissionRegistrar;
+use VentureDrake\LaravelCrm\Support\CrmSchema;
 use VentureDrake\LaravelCrm\Support\SharedRoles;
 
 /**
@@ -44,6 +45,27 @@ class Role extends SpatieRole
     }
 
     /**
+     * The id a form means by a role id. With teams on, a form may still hold the
+     * id of a shared role that the team has customised since it was opened: the
+     * team's copy is meant then.
+     */
+    public static function idForTeam(mixed $id): mixed
+    {
+        $role = config('laravel-crm.teams') && is_scalar($id) && $id !== '' ? static::crm()->find($id) : null;
+
+        return $role ? $role->versionFor(auth()->user()?->currentTeam?->id)->getKey() : $id;
+    }
+
+    /**
+     * Null also where the roles table has no team_id, because Spatie's teams
+     * have never been on. An application may forbid reading a missing attribute.
+     */
+    public function getTeamIdAttribute(mixed $value): mixed
+    {
+        return $value;
+    }
+
+    /**
      * Whether this is a default role that all teams use.
      */
     public function isShared(): bool
@@ -64,6 +86,17 @@ class Role extends SpatieRole
     public function isCustomised(): bool
     {
         return $this->sharedVersion() !== null;
+    }
+
+    /**
+     * The role a team uses for this one: its copy, when this is a shared role
+     * that it has customised.
+     */
+    public function versionFor(int|string|null $teamId): static
+    {
+        return $this->isShared()
+            ? static::resolveForTeam($this->name, $teamId, $this->guard_name) ?? $this
+            : $this;
     }
 
     /**
@@ -100,8 +133,9 @@ class Role extends SpatieRole
     }
 
     /**
-     * The users who hold this role, and with teams on only those of its team, or
-     * of the current team for a shared role. Spatie returns every team's.
+     * The users who hold this role. For a CRM role with teams on, only those of
+     * its team, or of the current team for a shared role. Spatie returns every
+     * team's, and still does for the application's own roles.
      *
      * Spatie turns its teams off while it deletes a role, so that still detaches
      * all of them.
@@ -111,11 +145,27 @@ class Role extends SpatieRole
         $users = parent::users();
         $registrar = app(PermissionRegistrar::class);
 
-        if (config('laravel-crm.teams') && $registrar->teams) {
-            $users->wherePivot($registrar->teamsKey, $this->team_id ?? $registrar->getPermissionsTeamId());
+        if (! config('laravel-crm.teams') || ! $registrar->teams) {
+            return $users;
         }
 
-        return $users;
+        $current = $registrar->getPermissionsTeamId();
+
+        if ($this->exists && array_key_exists('crm_role', $this->attributes) && (! $this->crm_role || array_key_exists('team_id', $this->attributes))) {
+            return $this->crm_role ? $users->wherePivot($registrar->teamsKey, $this->team_id ?? $current) : $users;
+        }
+
+        // Eager loading and withCount() ask once for many roles, of every kind,
+        // on a model that is none of them. So the role's team is read in the query.
+        $roles = $this->getTable();
+        $pivotRole = $users->qualifyPivotColumn($registrar->pivotRole);
+        $pivotTeam = $users->qualifyPivotColumn($registrar->teamsKey);
+
+        return $users->where(fn ($query) => $query
+            ->whereNotIn($pivotRole, static::crm()->select($roles.'.'.$this->getKeyName()))
+            ->orWhereIn($pivotRole, static::crm()->select($roles.'.'.$this->getKeyName())->where(fn ($query) => $query
+                ->whereColumn($roles.'.team_id', $pivotTeam)
+                ->orWhere(fn ($query) => $query->whereNull($roles.'.team_id')->where($pivotTeam, $current)))));
     }
 
     public function scopeCrm($query)
@@ -130,22 +180,25 @@ class Role extends SpatieRole
 
     /**
      * The roles a team uses: its own, and the shared ones it has no copy of.
+     *
+     * All of them when no role can belong to a team, because Spatie's teams have
+     * never been on.
      */
     public function scopeVisibleToTeam($query, int|string|null $teamId)
     {
         $roles = $this->getTable();
 
+        if (! CrmSchema::hasColumns($roles, ['team_id'])) {
+            return $query;
+        }
+
+        $customised = $teamId === null ? [] : SharedRoles::customisedBy($teamId);
+
         return $query->where(fn ($query) => $query
             ->when($teamId !== null, fn ($query) => $query->where($roles.'.team_id', $teamId))
             ->orWhere(fn ($query) => $query
                 ->whereNull($roles.'.team_id')
-                ->when($teamId !== null, fn ($query) => $query->whereNotExists(fn ($query) => $query
-                    ->selectRaw('1')
-                    ->from($roles.' as own_roles')
-                    ->where('own_roles.team_id', $teamId)
-                    ->where('own_roles.crm_role', 1)
-                    ->whereColumn('own_roles.name', $roles.'.name')
-                    ->whereColumn('own_roles.guard_name', $roles.'.guard_name')))));
+                ->whereNotIn($roles.'.id', $customised)));
     }
 
     /**
@@ -154,12 +207,17 @@ class Role extends SpatieRole
      * Deliberately NOT `crmNotOwner()` -- excluding Owner here would break
      * legitimate ownership transfer. Use assignableBy() for anything driven by
      * user input; this scope is the team/crm_role filter only.
+     *
+     * None when the CRM has teams and roles cannot belong to one: as in
+     * resolveForTeam(), a role given now would count in every team.
      */
     public function scopeAssignable($query)
     {
         return $query->crm()->when(
             config('laravel-crm.teams'),
-            fn ($query) => $query->visibleToTeam(auth()->user()?->currentTeam?->id)
+            fn ($query) => CrmSchema::hasColumns($this->getTable(), ['team_id'])
+                ? $query->visibleToTeam(auth()->user()?->currentTeam?->id)
+                : $query->whereKey([])
         );
     }
 

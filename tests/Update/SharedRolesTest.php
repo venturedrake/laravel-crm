@@ -1,10 +1,16 @@
 <?php
 
+use App\Models\User;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role as SpatieRole;
 use Spatie\Permission\PermissionRegistrar;
 use Symfony\Component\HttpFoundation\Response;
 use VentureDrake\LaravelCrm\Database\Seeders\LaravelCrmSampleDataSeeder;
@@ -15,8 +21,11 @@ use VentureDrake\LaravelCrm\Livewire\Settings\Permissions\RoleCreate;
 use VentureDrake\LaravelCrm\Livewire\Settings\Permissions\RoleEdit;
 use VentureDrake\LaravelCrm\Livewire\Settings\Permissions\RoleIndex;
 use VentureDrake\LaravelCrm\Livewire\Settings\Permissions\RoleShow;
+use VentureDrake\LaravelCrm\Livewire\Users\UserEdit;
+use VentureDrake\LaravelCrm\Livewire\Users\UserIndex;
 use VentureDrake\LaravelCrm\Models\Role;
 use VentureDrake\LaravelCrm\Services\RoleService;
+use VentureDrake\LaravelCrm\Support\SharedRoles;
 use VentureDrake\LaravelCrm\Tests\Stubs\HostTeam;
 use VentureDrake\LaravelCrm\Tests\Stubs\UserWithSpatieRoles;
 
@@ -298,6 +307,189 @@ test('only an Owner can give a role permissions that they do not have themselves
     expect($admin->fresh())->toBeNull();
 });
 
+test('renaming a customised role cannot bring back a default role with more than the user holds', function () {
+    $shared = ($this->role)('Admin');
+    $bob = $this->createMember($this->acme, 'Admin', 'Bob');
+    $this->actingInTeam($this->createMember($this->acme, 'Owner'));
+    ($this->edit)($shared, remove: ['delete crm leads'])->assertHasNoErrors();
+    $copy = ($this->role)('Admin', $this->acme);
+
+    $this->actingInTeam($bob);
+    ($this->edit)($copy, fields: ['name' => 'Old Admin'])->assertHasErrors('name');
+    expect($copy->fresh()->name)->toBe('Admin')
+        ->and(Role::assignableBy()->whereKey($shared->id)->exists())->toBeFalse();
+
+    // Any other change is fine, and so is another name when nothing comes back.
+    ($this->edit)($copy, fields: ['description' => 'Ours'])->assertHasNoErrors();
+    ($this->edit)(($this->role)('Employee'), fields: ['description' => 'Ours'])->assertHasNoErrors();
+    ($this->edit)(($this->role)('Employee', $this->acme), fields: ['name' => 'Staff'])->assertHasNoErrors();
+    expect($copy->fresh()->description)->toBe('Ours')
+        ->and(($this->role)('Staff', $this->acme))->not->toBeNull();
+
+    $this->actingInTeam($this->createMember($this->acme, 'Owner', 'Cy'));
+    ($this->edit)($copy, fields: ['name' => 'Old Admin'])->assertHasNoErrors();
+    expect($copy->fresh()->name)->toBe('Old Admin');
+});
+
+test('a default role can be customised under another name when the application has a role of that name', function () {
+    $host = DB::table('roles')->insertGetId(['name' => 'Manager', 'guard_name' => 'web', 'crm_role' => 0, 'team_id' => $this->acme]);
+    $manager = $this->createMember($this->acme, 'Manager', 'Bob');
+    $this->actingInTeam($this->createMember($this->acme, 'Owner'));
+    $shared = ($this->role)('Manager');
+
+    ($this->edit)($shared, remove: ['delete crm leads'])->assertHasErrors('name');
+    expect(Role::where('team_id', $this->acme)->pluck('id')->all())->toBe([$host]);
+
+    ($this->edit)($shared, remove: ['delete crm leads'], fields: ['name' => 'Sales Manager'])->assertHasNoErrors();
+    expect($this->assignedRoles($manager, $this->acme))->toBe([($this->role)('Sales Manager', $this->acme)->id])
+        ->and($this->rolePermissions('Sales Manager', $this->acme))->toContain('view crm leads')->not->toContain('delete crm leads');
+});
+
+test('someone who resets the role they hold keeps their rights on the page', function () {
+    $this->copyRolesToTeam($this->acme, ['Admin']);
+    $this->actingInTeam($this->createMember($this->acme, 'Admin'));
+    $links = fn ($page) => substr_count($page->html(), '/edit');
+    $page = Livewire::test(RoleIndex::class);
+
+    expect($links($page))->toBe(3)
+        ->and($links($page->call('delete', ($this->role)('Admin', $this->acme)->id)))->toBe(3)
+        ->and(($this->role)('Admin', $this->acme))->toBeNull();
+});
+
+test('a restriction made while someone resets the role is not undone', function () {
+    $copy = $this->copyRolesToTeam($this->acme, ['Admin'])['Admin'];
+    $bob = $this->createMember($this->acme, 'Admin', 'Bob');
+    $this->actingInTeam($bob);
+    // An Owner's change that is saved just before the reset gets its lock.
+    $changed = false;
+    DB::connection()->beforeExecuting(function (string $query) use (&$changed) {
+        if (! $changed && str_starts_with($query, 'select "id" from "roles" where ("team_id" = ?')) {
+            $changed = true;
+            $this->revokeFromRole('Admin', 'delete crm leads', $this->acme);
+        }
+    });
+
+    expect(fn () => app(RoleService::class)->delete(Role::find($copy)))->toThrow(ValidationException::class)
+        ->and($changed)->toBeTrue()
+        ->and($this->assignedRoles($bob, $this->acme))->toBe([$copy]);
+});
+
+test('users with the shared role in a team with a copy show the copy, and move to it when it is saved', function () {
+    $copy = $this->copyRolesToTeam($this->acme, ['Manager'])['Manager'];
+    $shared = ($this->role)('Manager');
+    $bob = $this->createMember($this->acme, name: 'Bob');
+    $this->assignRoleId($bob, $shared->id, $this->acme);
+    $other = $this->createMember($this->globex, 'Manager', 'Cy');
+    $this->actingInTeam($this->createMember($this->acme, 'Owner'));
+
+    expect(Livewire::test(UserEdit::class, ['user' => $bob])->get('role'))->toBe($copy);
+
+    ($this->edit)(Role::find($copy), remove: ['delete crm leads'])->assertHasNoErrors();
+    expect($this->assignedRoles($bob, $this->acme))->toBe([$copy])
+        ->and($this->assignedRoles($other, $this->globex))->toBe([$shared->id])
+        ->and($this->actingInTeam($bob)->can('delete crm leads'))->toBeFalse();
+});
+
+test('an edit form of the shared role saves to the copy that someone else has made meanwhile', function () {
+    $this->actingInTeam($this->createMember($this->acme, 'Owner'));
+    $manager = ($this->role)('Manager');
+    $first = Livewire::test(RoleEdit::class, ['role' => $manager]);
+    $second = Livewire::test(RoleEdit::class, ['role' => $manager]);
+
+    $first->set('description', 'First')->call('save')->assertHasNoErrors();
+    $second->set('description', 'Second')->call('save')->assertOk()->assertHasNoErrors();
+
+    expect(($this->role)('Manager', $this->acme)->description)->toBe('Second')
+        ->and($manager->fresh()->description)->not->toBe('Second')
+        ->and(Role::where('name', 'Manager')->count())->toBe(2);
+});
+
+test('the role filter of the user list finds users with the shared role in a team with a copy', function () {
+    // The user list reads App\Models\User.
+    $member = function (string $name, int $role) {
+        $user = $this->createMember($this->acme, name: $name);
+        $this->assignRoleId($user, $role, $this->acme);
+        DB::table('model_has_roles')->where('model_id', $user->id)->update(['model_type' => (new User)->getMorphClass()]);
+    };
+    $member('Bob', ($this->role)('Manager')->id);
+    $copy = $this->copyRolesToTeam($this->acme, ['Manager'])['Manager'];
+    $member('Cat', $copy);
+    $member('Dan', ($this->role)('Employee')->id);
+    $this->actingInTeam($this->createMember($this->acme, 'Owner'));
+
+    $found = fn (int $role) => Livewire::test(UserIndex::class)->set('role_id', [(string) $role])->instance()->users()->pluck('name')->sort()->values()->all();
+
+    expect($found($copy))->toBe(['Bob', 'Cat'])
+        ->and($found(($this->role)('Employee')->id))->toBe(['Dan']);
+});
+
+test('a user can be edited when the application uses Spatie\'s own role model', function (bool $teams) {
+    config(['laravel-crm.teams' => $teams]);
+    $manager = ($this->role)('Manager')->id;
+    $bob = $this->createMember($this->acme, 'Manager', 'Bob');
+    $ann = $this->createMember($this->acme, 'Owner');
+    config(['permission.models.role' => SpatieRole::class]);
+    app()->forgetInstance(PermissionRegistrar::class);
+    $this->actingInTeam($ann);
+
+    Livewire::test(UserEdit::class, ['user' => $bob->fresh()])->assertOk()->assertSet('role', $manager);
+})->with(['with teams' => true, 'without teams' => false]);
+
+test('a user form opened before the role was customised saves, and gives the team\'s copy', function () {
+    $bob = $this->createMember($this->acme, 'Employee', 'Bob');
+    $this->actingInTeam($this->createMember($this->acme, 'Owner'));
+    $shared = ($this->role)('Employee')->id;
+    $form = Livewire::test(UserEdit::class, ['user' => $bob])->assertSet('role', $shared);
+
+    ($this->edit)(($this->role)('Employee'), remove: ['view crm leads'])->assertHasNoErrors();
+    $copy = ($this->role)('Employee', $this->acme)->id;
+
+    $form->set('name', 'Bobby')->call('save')->assertHasNoErrors();
+
+    // As the default role of an import, and in an invitation.
+    expect($this->assignedRoles($bob, $this->acme))->toBe([$copy])
+        ->and($bob->fresh()->name)->toBe('Bobby')
+        ->and(Role::assignableBy()->find(Role::idForTeam($shared))->id)->toBe($copy)
+        ->and(Role::idForTeam(($this->role)('Manager')->id))->toBe(($this->role)('Manager')->id)
+        ->and(Role::idForTeam(''))->toBe('')
+        ->and(Role::idForTeam(null))->toBeNull();
+});
+
+test('a reset is refused while rows of the application would be lost with the copy', function () {
+    $this->actingInTeam($this->createMember($this->acme, 'Owner'));
+    ($this->edit)(($this->role)('Manager'), remove: ['view crm leads'])->assertHasNoErrors();
+    $copy = ($this->role)('Manager', $this->acme)->id;
+    Schema::create('memberships', function (Blueprint $table) {
+        $table->id();
+        $table->foreignId('role_id')->constrained('roles')->cascadeOnDelete();
+    });
+    DB::table('memberships')->insert(['role_id' => $copy]);
+
+    Livewire::test(RoleIndex::class)->call('delete', $copy);
+
+    expect(DB::table('roles')->where('id', $copy)->exists())->toBeTrue()
+        ->and(DB::table('memberships')->pluck('role_id')->all())->toBe([$copy]);
+
+    config(['laravel-crm.role_id_columns' => ['memberships.role_id']]);
+    Livewire::test(RoleIndex::class)->call('delete', $copy);
+
+    expect(DB::table('roles')->where('id', $copy)->exists())->toBeFalse()
+        ->and(DB::table('memberships')->pluck('role_id')->all())->toBe([($this->role)('Manager')->id]);
+});
+
+test('saving a copy does not move users to it who would get more than the user may give', function () {
+    $copy = $this->copyRolesToTeam($this->acme, ['Admin', 'Manager'])['Manager'];
+    $shared = ($this->role)('Manager');
+    DB::table('role_has_permissions')->insert(['role_id' => $copy, 'permission_id' => ($this->permission)('view crm updates')]);
+    $this->revokeFromRole('Admin', 'view crm updates', $this->acme);
+    $bob = $this->createMember($this->acme, name: 'Bob');
+    $this->assignRoleId($bob, $shared->id, $this->acme);
+    $this->actingInTeam($this->createMember($this->acme, 'Admin'));
+
+    ($this->edit)(Role::find($copy), fields: ['description' => 'Ours'])->assertHasNoErrors();
+    expect($this->assignedRoles($bob, $this->acme))->toBe([$shared->id]);
+});
+
 test('the application permissions of the shared Owner role reach the team until they are removed', function () {
     $payroll = Permission::create(['name' => 'manage payroll'])->id;
     DB::table('role_has_permissions')->insert(['permission_id' => $payroll, 'role_id' => ($this->role)('Owner')->id]);
@@ -426,4 +618,18 @@ test('with teams off the role pages work as before', function () {
         ->call('save')
         ->assertHasNoErrors();
     expect($this->rolePermissions('Payroll'))->toBe(['manage payroll']);
+});
+
+test('a role that a team has only described is its own, and is not merged away', function () {
+    $this->actingInTeam($this->createMember($this->acme, 'Owner'));
+    ($this->edit)(($this->role)('Manager'), fields: ['description' => 'Our managers'])->assertHasNoErrors();
+    $copy = ($this->role)('Manager', $this->acme);
+
+    expect($copy)->not->toBeNull()
+        ->and(SharedRoles::countMergeable())->toBe(0)
+        ->and(Artisan::call('laravelcrm:consolidate-roles', ['--force' => true]))->toBe(0)
+        ->and(Artisan::output())->toContain("team #{$this->acme}, role Manager has another description")
+        ->and($copy->fresh()?->description)->toBe('Our managers')
+        // What it starts with is not new to it later.
+        ->and(DB::table('roles')->where('id', $copy->id)->value(SharedRoles::SEEN))->toBe(DB::table('permissions')->max('id'));
 });

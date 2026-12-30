@@ -47,7 +47,7 @@ class UserCreate extends Component
         // is belt-and-braces -- but it has to abort before the forceCreate() or a
         // 403 leaves an orphaned, role-less user behind and burns the email
         // address against the unique index.
-        $role = $this->role ? Role::assignable()->find($this->role) : null;
+        $role = $this->role ? Role::assignable()->find(Role::idForTeam($this->role)) : null;
 
         abort_if($role && $role->name === 'Owner' && ! auth()->user()->hasRole('Owner'), 403);
 

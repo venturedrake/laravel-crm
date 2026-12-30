@@ -102,6 +102,40 @@ test('a customised copy is kept and reported', function () {
         ->and(DB::table('roles')->where('id', $own)->exists())->toBeTrue();
 });
 
+test('a copy with another description is kept, and never stops an update', function () {
+    foreach (range(501, 535) as $team) {
+        DB::table('roles')->whereIn('id', $this->copyRolesToTeam($team, ['Admin', 'Manager', 'Employee']))->update(['description' => 'Ours']);
+    }
+
+    expect(SharedRoles::countMergeable())->toBe(0)
+        ->and($this->runUpdate())->toBe(0, $this->output)
+        ->and($this->output)->not->toContain('consolidate-roles')
+        ->and(($this->consolidate)())->toBe(0)
+        ->and($this->output)->toContain('team #501, role Manager has another description')
+        ->and($this->output)->toMatch('/Copies replaced by a shared role\W+0\b/')
+        ->and($this->output)->toMatch('/Customised copies kept\W+105\b/')
+        ->and(DB::table('roles')->where('description', 'Ours')->count())->toBe(105);
+});
+
+test('a copy is merged only when its description is that of the shared role', function () {
+    DB::table('roles')->where('id', $this->shared['Manager'])->update(['description' => 'Runs a team']);
+    $acme = $this->copyRolesToTeam($this->acme, ['Manager', 'Employee']);
+    DB::table('roles')->where('id', $acme['Manager'])->update(['description' => 'Runs a team']);
+    // None and an empty one are the same.
+    DB::table('roles')->where('id', $acme['Employee'])->update(['description' => '']);
+    // The team cleared it, or wrote it in another case, which MySQL would take for the same.
+    $this->copyRolesToTeam($this->globex, ['Manager']);
+    $initech = $this->createTeam('Initech');
+    DB::table('roles')->where('id', $this->copyRolesToTeam($initech, ['Manager'])['Manager'])->update(['description' => 'runs a team']);
+
+    expect(($this->consolidate)())->toBe(0)
+        ->and(($this->teamRoles)($this->acme))->toBe([])
+        ->and(($this->teamRoles)($this->globex))->toBe(['Manager'])
+        ->and(($this->teamRoles)($initech))->toBe(['Manager'])
+        ->and($this->output)->toContain("team #{$this->globex}, role Manager has another description")
+        ->and($this->output)->toMatch('/Customised copies kept\W+2\b/');
+});
+
 test('a copy with as many permissions, but not the same ones, is kept', function () {
     $this->copyRolesToTeam($this->acme);
     $this->revokeFromRole('Manager', 'delete crm leads', $this->acme);
@@ -179,7 +213,56 @@ test('a host column that does not exist is refused before anything changes', fun
     expect(($this->consolidate)())->toBe(1)
         ->and($this->output)->toContain('role_id_columns')
         ->and($this->databaseRows())->toEqual($before);
-})->with(['no such table' => 'memberships.role', 'no such column' => 'users.role', 'no table' => 'role', 'not text' => [['a']]]);
+})->with(['no such table' => 'memberships.role', 'no such column' => 'users.role', 'no table' => 'role', 'not text' => [['a']], 'a table of Spatie' => 'model_has_roles.role_id']);
+
+test('rows of the host that a foreign key would delete or empty stop the merge of their team', function (string $onDelete) {
+    $acme = $this->copyRolesToTeam($this->acme);
+    $this->copyRolesToTeam($this->globex);
+    Schema::create('memberships', function (Blueprint $table) use ($onDelete) {
+        $table->id();
+        $table->foreignId('role_id')->nullable()->constrained('roles')->onDelete($onDelete);
+    });
+    DB::table('memberships')->insert(['role_id' => $acme['Manager']]);
+
+    expect(($this->consolidate)([]))->toBe(0)
+        ->and($this->output)->toContain('1 rows of "memberships.role_id" refer to copies that would be merged');
+
+    expect(($this->consolidate)())->toBe(1)
+        ->and($this->output)->toContain("Team #{$this->acme} was not changed: 1 rows of \"memberships.role_id\"")
+        ->and(DB::table('memberships')->pluck('role_id')->all())->toBe([$acme['Manager']])
+        ->and(($this->teamRoles)($this->acme))->toBe(['Admin', 'Employee', 'Manager', 'Owner'])
+        ->and(($this->teamRoles)($this->globex))->toBe([]);
+
+    // The host moves them itself.
+    Event::listen(RoleReplaced::class, fn (RoleReplaced $event) => DB::table('memberships')->where('role_id', $event->fromRoleId)->update(['role_id' => $event->toRoleId]));
+
+    expect(($this->consolidate)())->toBe(0, $this->output)
+        ->and(DB::table('memberships')->pluck('role_id')->all())->toBe([$this->shared['Manager']])
+        ->and(($this->teamRoles)($this->acme))->toBe([]);
+})->with(['cascade', 'set null']);
+
+test('a row of the host that would become a duplicate under its unique key is deleted', function () {
+    Schema::create('role_user', function (Blueprint $table) {
+        $table->unsignedBigInteger('user_id');
+        $table->unsignedBigInteger('role_id');
+        $table->primary(['user_id', 'role_id']);
+    });
+    config(['laravel-crm.role_id_columns' => ['role_user.role_id']]);
+    $acme = $this->copyRolesToTeam($this->acme);
+    $globex = $this->copyRolesToTeam($this->globex);
+    // The same user in both teams, and another in one.
+    DB::table('role_user')->insert([
+        ['user_id' => 1, 'role_id' => $acme['Manager']],
+        ['user_id' => 1, 'role_id' => $globex['Manager']],
+        ['user_id' => 2, 'role_id' => $globex['Manager']],
+        ['user_id' => 2, 'role_id' => $globex['Admin']],
+    ]);
+
+    expect(($this->consolidate)())->toBe(0, $this->output)
+        ->and(DB::table('roles')->whereNotNull('team_id')->count())->toBe(0)
+        ->and(DB::table('role_user')->orderBy('user_id')->orderBy('role_id')->get()->map(fn ($row) => [$row->user_id, $row->role_id])->all())
+        ->toBe([[1, $this->shared['Manager']], [2, $this->shared['Admin']], [2, $this->shared['Manager']]]);
+});
 
 test('the event tells the host which role replaced which, before the old one is deleted', function () {
     $acme = $this->copyRolesToTeam($this->acme, ['Manager']);
@@ -239,6 +322,54 @@ test('application permissions on a shared role are reported, and removed only wh
         ->and(($this->teamRoles)($this->acme))->toBe([])
         ->and($this->rolePermissions('Admin'))->toContain('view crm leads')->not->toContain('manage payroll')
         ->and(DB::table('permissions')->where('id', $payroll)->exists())->toBeTrue();
+});
+
+test('application permissions stay on the shared roles until every team is merged', function () {
+    $payroll = Permission::create(['name' => 'manage payroll'])->id;
+    $acme = $this->copyRolesToTeam($this->acme);
+    $this->copyRolesToTeam($this->globex);
+    foreach (DB::table('roles')->where('name', 'Owner')->pluck('id') as $owner) {
+        DB::table('role_has_permissions')->insert(['permission_id' => $payroll, 'role_id' => $owner]);
+    }
+    $user = $this->createMember($this->acme, 'Owner');
+    Schema::create('memberships', function (Blueprint $table) {
+        $table->foreignId('role_id')->constrained('roles');
+    });
+    DB::table('memberships')->insert(['role_id' => $acme['Manager']]);
+    $options = ['--force' => true, '--remove-app-permissions' => true];
+
+    expect(($this->consolidate)($options))->toBe(1)
+        ->and($this->rolePermissions('Owner'))->toContain('manage payroll')
+        ->and(($this->teamRoles)($this->globex))->toBe([])
+        ->and($this->output)->toContain("still hold your application's permissions")
+        ->and($this->output)->toContain('1 teams could not be changed')
+        ->and($this->output)->not->toContain('has lost');
+
+    config(['laravel-crm.role_id_columns' => ['memberships.role_id']]);
+    expect(($this->consolidate)($options))->toBe(0, $this->output)
+        ->and(($this->teamRoles)($this->acme))->toBe([])
+        ->and($this->rolePermissions('Owner'))->not->toContain('manage payroll')
+        ->and($this->actingInTeam($user)->can('manage payroll'))->toBeFalse()
+        ->and(auth()->user()->can('view crm leads'))->toBeTrue();
+});
+
+test('application permissions are found on a shared role of any guard', function () {
+    $payroll = Permission::create(['name' => 'manage payroll'])->id;
+    DB::table('role_has_permissions')->insert(['permission_id' => $payroll, 'role_id' => $this->shared['Owner']]);
+    DB::table('roles')->insert(['name' => 'Owner', 'guard_name' => 'api', 'crm_role' => 1, 'team_id' => null]);
+
+    expect(($this->consolidate)(['--force' => true, '--remove-app-permissions' => true]))->toBe(0)
+        ->and($this->output)->toContain('Owner has lost these permissions of your application: manage payroll')
+        ->and(DB::table('role_has_permissions')->where('permission_id', $payroll)->count())->toBe(0);
+});
+
+test('users with the shared role in a team that keeps its copy are reported', function () {
+    $this->copyRolesToTeam($this->acme);
+    $this->revokeFromRole('Manager', 'delete crm leads', $this->acme);
+    $this->assignRoleId($this->createMember($this->acme), $this->shared['Manager'], $this->acme);
+
+    expect(($this->consolidate)([]))->toBe(0)
+        ->and($this->output)->toContain("Team #{$this->acme} has 1 users with the shared role Manager");
 });
 
 test('renamed pivot keys are used', function () {

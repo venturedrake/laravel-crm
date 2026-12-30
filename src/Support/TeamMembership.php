@@ -38,15 +38,28 @@ class TeamMembership
             return false;
         }
 
+        $teamIds = static::teamIds($user);
+
+        return $teamIds === null || in_array($currentTeamId, $teamIds, false);
+    }
+
+    /**
+     * The ids of the teams a host user belongs to, or null when the host has no
+     * allTeams() to tell.
+     *
+     * @param  mixed  $user
+     * @return list<int|string>|null
+     */
+    public static function teamIds($user): ?array
+    {
         if (! method_exists($user, 'allTeams')) {
-            return true;
+            return null;
         }
 
-        $teamIds = collect($user->allTeams())
+        return collect($user->allTeams())
             ->map(fn ($team) => $team->id ?? null)
             ->filter()
+            ->values()
             ->all();
-
-        return in_array($currentTeamId, $teamIds, false);
     }
 }

@@ -9,7 +9,8 @@ use Illuminate\Foundation\Events\Dispatchable;
  * stores role ids of its own, such as in team_user.
  *
  * Fired when a team customises a shared role ($fromRoleId is the shared role,
- * which other teams still use), when it goes back to the shared role, and by
+ * which other teams still use), when it saves its copy while some of its users
+ * still hold the shared role, when it goes back to the shared role, and by
  * laravelcrm:consolidate-roles.
  *
  * Fired inside the transaction and before the old role is deleted, so change

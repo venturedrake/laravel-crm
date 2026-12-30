@@ -27,7 +27,7 @@ class AssignableRole implements ValidationRule
             return;
         }
 
-        if (! Role::assignableBy()->whereKey($value)->exists()) {
+        if (! Role::assignableBy()->whereKey(Role::idForTeam($value))->exists()) {
             $fail(ucfirst(__('laravel-crm::lang.user_invitation_role_invalid')));
         }
     }

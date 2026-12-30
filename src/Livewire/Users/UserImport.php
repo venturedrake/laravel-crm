@@ -144,7 +144,7 @@ class UserImport extends Component
             if (! empty($roleName)) {
                 $role = Role::assignableBy()->where('name', $roleName)->first();
             } elseif ($this->defaultRole) {
-                $role = Role::assignableBy()->find($this->defaultRole);
+                $role = Role::assignableBy()->find(Role::idForTeam($this->defaultRole));
             } else {
                 $role = null;
             }

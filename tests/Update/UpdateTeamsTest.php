@@ -15,6 +15,7 @@ use VentureDrake\LaravelCrm\Models\Lead;
 use VentureDrake\LaravelCrm\Observers\TeamObserver;
 use VentureDrake\LaravelCrm\Support\CrmPermissions;
 use VentureDrake\LaravelCrm\Support\HostTeams;
+use VentureDrake\LaravelCrm\Support\SharedRoles;
 use VentureDrake\LaravelCrm\Tests\Stubs\AuthScopedHostTeam;
 use VentureDrake\LaravelCrm\Tests\Stubs\HostMembership;
 use VentureDrake\LaravelCrm\Tests\Stubs\HostTeam;
@@ -227,6 +228,129 @@ test('a failed copy to one team gives another team nothing back', function () {
     expect($this->runUpdate())->toBe(0, $this->output)
         ->and($this->rolePermissions('Manager', $this->team))->not->toContain('manage crm feature statuses')
         ->and($this->rolePermissions('Manager', $failing))->toContain('manage crm feature statuses');
+});
+
+test('a failed copy is tried again for a team that has no Owner role of its own', function () {
+    $this->installCrm();
+    $later = $this->createTeam('Globex');
+    // As a team has that changed only the description of a role in the CRM.
+    $copy = fn (int $team) => tap($this->copyRolesToTeam($team, ['Manager'])['Manager'], fn ($id) => DB::table('roles')->where('id', $id)->update(['description' => 'Ours']));
+    $failing = $copy($this->team);
+    $copy($later);
+    $this->forgetPermission('manage crm feature statuses');
+
+    $this->failInserts('role_has_permissions', 'NEW.role_id = '.$failing);
+    expect($this->runUpdate())->toBe(0, $this->output)
+        ->and($this->output)->toContain("Team #{$this->team} was not changed")
+        ->and($this->output)->toContain('tries again')
+        ->and($this->rolePermissions('Manager', $this->team))->not->toContain('manage crm feature statuses')
+        // The teams after it are done all the same.
+        ->and($this->rolePermissions('Manager', $later))->toContain('manage crm feature statuses');
+    $this->stopFailingInserts();
+
+    $this->revokeFromRole('Manager', 'manage crm feature statuses', $later);
+
+    expect($this->runUpdate())->toBe(0, $this->output)
+        ->and($this->output)->not->toContain('tries again')
+        ->and($this->rolePermissions('Manager', $this->team))->toContain('manage crm feature statuses')
+        ->and($this->rolePermissions('Manager', $later))->not->toContain('manage crm feature statuses');
+
+    // Delivered once: taking it away afterwards sticks.
+    $this->revokeFromRole('Manager', 'manage crm feature statuses', $this->team);
+    expect($this->runUpdate())->toBe(0, $this->output)
+        ->and($this->rolePermissions('Manager', $this->team))->not->toContain('manage crm feature statuses');
+});
+
+test('a run that does not get to every team is finished by the next, which gives nothing back', function () {
+    $this->installCrm();
+    $teams = [$this->team, $this->createTeam('Globex'), $this->createTeam('Initech')];
+    $copies = array_map(fn (int $team) => $this->copyRolesToTeam($team, ['Manager'])['Manager'], $teams);
+    $this->forgetPermission('manage crm feature statuses');
+
+    // It gets as far as the first team.
+    $this->failInserts('role_has_permissions', "NEW.role_id IN ({$copies[1]}, {$copies[2]})");
+    expect($this->runUpdate())->toBe(0, $this->output)
+        ->and($this->output)->toContain('tries again')
+        ->and($this->rolePermissions('Manager', $teams[0]))->toContain('manage crm feature statuses')
+        ->and($this->rolePermissions('Manager', $teams[2]))->not->toContain('manage crm feature statuses');
+    $this->stopFailingInserts();
+
+    $this->revokeFromRole('Manager', 'manage crm feature statuses', $teams[0]);
+
+    expect($this->runUpdate())->toBe(0, $this->output)
+        ->and($this->output)->not->toContain('tries again')
+        ->and($this->rolePermissions('Manager', $teams[0]))->not->toContain('manage crm feature statuses')
+        ->and($this->rolePermissions('Manager', $teams[1]))->toContain('manage crm feature statuses')
+        ->and($this->rolePermissions('Manager', $teams[2]))->toContain('manage crm feature statuses');
+});
+
+test('a role customised while other teams are still owed a permission does not get back what it removed', function () {
+    $this->installCrm();
+    $failing = $this->copyRolesToTeam($this->team, ['Manager'])['Manager'];
+    $later = $this->createTeam('Globex');
+    $this->forgetPermission('manage crm feature statuses');
+
+    $this->failInserts('role_has_permissions', 'NEW.role_id = '.$failing);
+    expect($this->runUpdate())->toBe(0, $this->output)
+        ->and($this->output)->toContain('tries again');
+    $this->stopFailingInserts();
+
+    // As the CRM does when a team that had no copy changes the role.
+    DB::transaction(fn () => SharedRoles::copyForTeam(DB::table('roles')->where('name', 'Manager')->whereNull('team_id')->first(), $later));
+    $this->revokeFromRole('Manager', 'manage crm feature statuses', $later);
+
+    expect($this->runUpdate())->toBe(0, $this->output)
+        ->and($this->rolePermissions('Manager', $this->team))->toContain('manage crm feature statuses')
+        ->and($this->rolePermissions('Manager', $later))->not->toContain('manage crm feature statuses');
+});
+
+test('what one team is still owed is not handed to a team that has removed it', function () {
+    $this->installCrm();
+    $teams = [$this->team, $this->createTeam('Globex'), $this->createTeam('Initech')];
+    $copies = array_map(fn (int $team) => $this->copyRolesToTeam($team, ['Manager'])['Manager'], $teams);
+
+    // One release: the second team fails, and the others take the permission away.
+    $this->forgetPermission('manage crm feature statuses');
+    $this->failInserts('role_has_permissions', 'NEW.role_id = '.$copies[1]);
+    expect($this->runUpdate())->toBe(0, $this->output)
+        ->and($this->output)->toContain("Team #{$teams[1]} was not changed");
+    $this->stopFailingInserts();
+    $this->revokeFromRole('Manager', 'manage crm feature statuses', $teams[0]);
+    $this->revokeFromRole('Manager', 'manage crm feature statuses', $teams[2]);
+
+    // The next release: the third team fails.
+    $this->forgetPermission('delete crm leads');
+    DB::unprepared("CREATE TRIGGER third_fails BEFORE UPDATE ON roles WHEN NEW.id = {$copies[2]} BEGIN SELECT RAISE(ABORT, 'Simulated failure'); END");
+    expect($this->runUpdate())->toBe(0, $this->output)
+        ->and($this->output)->toContain("Team #{$teams[2]} was not changed")
+        ->and($this->rolePermissions('Manager', $teams[0]))->not->toContain('manage crm feature statuses')
+        ->and($this->rolePermissions('Manager', $teams[1]))->toContain('manage crm feature statuses', 'delete crm leads');
+    DB::unprepared('DROP TRIGGER third_fails');
+
+    expect($this->runUpdate())->toBe(0, $this->output)
+        ->and($this->output)->not->toContain('tries again')
+        ->and($this->rolePermissions('Manager', $teams[0]))->not->toContain('manage crm feature statuses')
+        ->and($this->rolePermissions('Manager', $teams[2]))->not->toContain('manage crm feature statuses');
+});
+
+test('the migration notes on the copies that exist that they were offered every permission', function () {
+    $this->installCrm();
+    $copy = $this->copyRolesToTeam($this->team, ['Manager'])['Manager'];
+
+    // As it was before the release that added the column.
+    Schema::table('roles', fn (Blueprint $table) => $table->dropColumn(SharedRoles::SEEN));
+    DB::table('migrations')->where('migration', 'like', '%add_crm_permissions_seen_to_roles_table')->delete();
+    $this->forgetPermission('manage crm feature statuses');
+
+    expect($this->runUpdate())->toBe(0, $this->output)
+        ->and(DB::table('roles')->where('id', $copy)->value(SharedRoles::SEEN))->toBe(DB::table('permissions')->max('id'))
+        ->and(DB::table('roles')->whereNull('team_id')->whereNotNull(SharedRoles::SEEN)->count())->toBe(0)
+        ->and($this->rolePermissions('Manager', $this->team))->toContain('manage crm feature statuses');
+
+    $this->revokeFromRole('Manager', 'manage crm feature statuses', $this->team);
+
+    expect($this->runUpdate())->toBe(0, $this->output)
+        ->and($this->rolePermissions('Manager', $this->team))->not->toContain('manage crm feature statuses');
 });
 
 test('team roles are brought up to date whatever the Team model is', function (?string $model) {
@@ -722,7 +846,7 @@ test('team roles are found when the roles table is named with its database on La
 
         public function __call(string $method, array $arguments)
         {
-            return ! str_contains($arguments[0] ?? '', '.') && $this->schema->{$method}(...$arguments);
+            return str_contains($arguments[0] ?? '', '.') ? false : $this->schema->{$method}(...$arguments);
         }
     });
 

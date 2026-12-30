@@ -528,9 +528,9 @@ class LaravelCrmUpdate extends Command
      * Hand the permissions this run granted for the first time on to the copies
      * of the default roles that earlier releases gave to every team.
      *
-     * Not fatal. A team is done as a whole or not at all, so a team that this
-     * run does not reach is recognised by its Owner role and completed by the
-     * next one. See SharedRoles::bringUpToDate().
+     * Not fatal. A team is done as a whole or not at all, and a copy notes
+     * what it has been offered, so the next run completes the teams that this
+     * one could not do.
      *
      * @param  array<int, int>  $created  ids no shared CRM role held before this run
      */

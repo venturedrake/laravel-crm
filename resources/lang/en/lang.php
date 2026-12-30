@@ -386,6 +386,7 @@ return [
     'role_name_taken' => 'this name is already used by another role',
     'role_permission_invalid' => 'the selected permissions are invalid',
     'role_permission_not_held' => "you can only give a role permissions that you have yourself. You don't have: :permissions",
+    'role_rename_not_held' => "renaming this role would bring back the default one, with permissions that you don't have yourself: :permissions",
     'default_role' => 'default',
     'default_role_hint' => 'shared by all teams. Your changes apply to your team only',
     'reset_role' => 'reset to the default',
