@@ -55,9 +55,10 @@ abstract class TestCase extends OrchestraTestCase
         });
 
         // The Settings middleware and UpdateController POST to api.laravelcrm.com
-        // whenever there is no install_id row, which is every HTTP test that does not
-        // seed one. Left live, each request waited ~1s on the network, registered a
-        // fake install on the production API, and could fail on a network blip.
+        // when there is no install_id row. Support\VersionCheck skips that while
+        // tests run, so this is a safety net for tests that opt in with
+        // `laravel-crm.version_check_in_tests` or change the app environment: a live
+        // call would register a fake install on the production API.
         // Bind a client that rejects every request the way an offline host would;
         // both call sites already swallow transport failures.
         $this->app->bind('laravel-crm.version-client', fn () => new Client([

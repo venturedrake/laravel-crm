@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Schema;
 use VentureDrake\LaravelCrm\Models\Setting;
 use VentureDrake\LaravelCrm\Scopes\BelongsToTeamsScope;
 use VentureDrake\LaravelCrm\Services\SystemCheckService;
+use VentureDrake\LaravelCrm\Support\VersionCheck;
 
 class Settings
 {
@@ -252,7 +253,8 @@ class Settings
                 'name' => 'install_id',
             ])->first();
 
-            $versionCheckDue = $versionSetting
+            $versionCheckDue = VersionCheck::enabled()
+                && $versionSetting
                 && ! Cache::get('crm.version-check-attempted')
                 && ($versionSetting->updated_at < Carbon::now()->subDays(3) || ! $installIdSetting);
 

@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Schema;
 use VentureDrake\LaravelCrm\Models\Setting;
+use VentureDrake\LaravelCrm\Support\VersionCheck;
 
 class UpdateController extends Controller
 {
@@ -28,7 +29,7 @@ class UpdateController extends Controller
             'name' => 'install_id',
         ])->first();
 
-        if ($versionSetting && ($versionSetting->updated_at < Carbon::now()->subDays(3) || ! $installIdSetting)) {
+        if (VersionCheck::enabled() && $versionSetting && ($versionSetting->updated_at < Carbon::now()->subDays(3) || ! $installIdSetting)) {
             try {
                 // Package-scoped binding (see LaravelCrmServiceProvider::register).
                 $client = app('laravel-crm.version-client');
