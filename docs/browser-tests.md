@@ -14,6 +14,12 @@ The spec holds `/update` responses with `page.route()`. It loads the activity ta
 
 The fixture page renders `<x-mary-toast />`, as `layouts/app.blade.php` does, so `toast()` effects have a handler.
 
+## Narrow screens (issues #164, #165, #169 and #180)
+
+The `*-narrow.spec.js` files load pages at 320px, 390px and, to check that the desktop layout is unchanged, 1280px. They check that the page does not scroll sideways and that every card stays on the screen. `record-show-narrow.spec.js` does this for the order, quote, lead, deal, invoice, delivery, purchase order and feature pages and the dashboard. It also checks the buttons at the top of the page, and that the line-item tables and the activity tabs scroll inside their own box. Its records come from `/fixture/record-narrow`, which makes every value long.
+
+The fixture page has no CRM navigation or page padding, so the specs measure the page content only.
+
 ## Run the browser suite
 
 Requirements: the package's Composer dependencies, Node/npm and a PHP version supported by those dependencies.

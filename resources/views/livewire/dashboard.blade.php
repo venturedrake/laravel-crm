@@ -20,7 +20,7 @@
     </x-mary-header>
 
     {{-- KPI STATS ROW 1 --}}
-    <div class="grid lg:grid-cols-4 gap-4 mb-6">
+    <div class="grid grid-cols-1 lg:grid-cols-4 gap-4 mb-6">
         @hasleadsenabled
             <x-mary-stat
                 title="{{ ucfirst(__('laravel-crm::lang.new_leads')) }}"
@@ -76,7 +76,7 @@
     </div>
 
     {{-- KPI STATS ROW 2 --}}
-    <div class="grid lg:grid-cols-4 gap-4 mb-6">
+    <div class="grid grid-cols-1 lg:grid-cols-4 gap-4 mb-6">
         @hasinvoicesenabled
             <x-mary-stat
                 title="{{ ucfirst(__('laravel-crm::lang.invoices')) }} {{ ucfirst(__('laravel-crm::lang.paid')) }}"
@@ -130,7 +130,7 @@
     </div>
 
     {{-- CHARTS ROW 1: Revenue + Pipeline --}}
-    <div class="grid lg:grid-cols-2 gap-6 mb-6">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
         @hasinvoicesenabled
             <x-mary-card title="{{ ucfirst(__('laravel-crm::lang.revenue')) }}" shadow separator>
                 <div class="h-72">
@@ -149,7 +149,7 @@
     </div>
 
     {{-- CHARTS ROW 2: Leads vs Deals + Deal Status --}}
-    <div class="grid lg:grid-cols-2 gap-6 mb-6">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
         @hasleadsenabled
             <x-mary-card title="{{ ucfirst(__('laravel-crm::lang.leads')) }} vs {{ ucfirst(__('laravel-crm::lang.deals')) }}" shadow separator>
                 <div class="h-72">
@@ -168,7 +168,7 @@
     </div>
 
     {{-- BOTTOM ROW: Tasks + Activity --}}
-    <div class="grid lg:grid-cols-2 gap-6">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {{-- Upcoming Tasks --}}
         <x-mary-card title="{{ ucfirst(__('laravel-crm::lang.upcoming')) }} {{ ucfirst(__('laravel-crm::lang.tasks')) }}" shadow separator>
             @if($this->overdueTasksCount > 0)
@@ -178,11 +178,11 @@
             @endif
 
             @forelse($this->upcomingTasks as $task)
-                <div class="flex items-center justify-between py-3 {{ !$loop->last ? 'border-b border-base-200' : '' }}">
-                    <div class="flex items-center gap-3">
-                        <x-mary-icon name="o-clipboard-document-check" class="w-5 h-5 text-primary" />
-                        <div>
-                            <div class="font-medium text-sm">{{ $task->name }}</div>
+                <div class="flex items-center justify-between gap-3 py-3 {{ !$loop->last ? 'border-b border-base-200' : '' }}">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <x-mary-icon name="o-clipboard-document-check" class="w-5 h-5 text-primary shrink-0" />
+                        <div class="min-w-0">
+                            <div class="font-medium text-sm wrap-anywhere">{{ $task->name }}</div>
                             @if($task->taskable)
                                 <div class="text-xs text-base-content/50">
                                     {{ class_basename($task->taskable_type) }}
@@ -190,7 +190,7 @@
                             @endif
                         </div>
                     </div>
-                    <div class="text-xs text-base-content/60">
+                    <div class="text-xs text-base-content/60 shrink-0">
                         {{ $task->due_at ? $task->due_at->diffForHumans() : '' }}
                     </div>
                 </div>
@@ -221,7 +221,7 @@
                     @endphp
                     <x-mary-icon name="{{ $activityIcon }}" class="w-5 h-5 text-base-content/40 mt-0.5 shrink-0" />
                     <div class="min-w-0 flex-1">
-                        <div class="text-sm">
+                        <div class="text-sm wrap-anywhere">
                             <span class="font-medium">
                                 @if($activity->causeable)
                                     {{ $activity->causeable->name ?? 'User' }}

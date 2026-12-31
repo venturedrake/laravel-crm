@@ -4,11 +4,18 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
+use VentureDrake\LaravelCrm\Models\AddressType;
+use VentureDrake\LaravelCrm\Models\Deal;
 use VentureDrake\LaravelCrm\Models\Delivery;
+use VentureDrake\LaravelCrm\Models\Feature;
+use VentureDrake\LaravelCrm\Models\FeatureStatus;
+use VentureDrake\LaravelCrm\Models\FeatureVote;
 use VentureDrake\LaravelCrm\Models\Field;
 use VentureDrake\LaravelCrm\Models\FieldModel;
 use VentureDrake\LaravelCrm\Models\File;
+use VentureDrake\LaravelCrm\Models\Invoice;
 use VentureDrake\LaravelCrm\Models\Label;
+use VentureDrake\LaravelCrm\Models\Lead;
 use VentureDrake\LaravelCrm\Models\Note;
 use VentureDrake\LaravelCrm\Models\Order;
 use VentureDrake\LaravelCrm\Models\Organization;
@@ -16,6 +23,7 @@ use VentureDrake\LaravelCrm\Models\Person;
 use VentureDrake\LaravelCrm\Models\Pipeline;
 use VentureDrake\LaravelCrm\Models\Product;
 use VentureDrake\LaravelCrm\Models\ProductPrice;
+use VentureDrake\LaravelCrm\Models\PurchaseOrder;
 use VentureDrake\LaravelCrm\Models\Quote;
 use VentureDrake\LaravelCrm\Models\Setting;
 use VentureDrake\LaravelCrm\Models\TaxRate;
@@ -283,64 +291,90 @@ class FixtureProvider extends ServiceProvider
 
                 return ['product' => $product->id];
             });
-            // Issue #169: a person and an organization with a long unbroken
-            // name, email, address and LinkedIn handle, labels, a custom
-            // field, each other as a related contact, and a task and a call
-            // logged as activities, so their show pages are as wide as they get.
-            Route::get('/fixture/contact-narrow', function () {
+            // Issue #169: the person and organization of narrowContacts().
+            Route::get('/fixture/contact-narrow', fn () => array_map(fn ($model) => $model->id, self::narrowContacts(Auth::user())));
+            // Issue #180: one of each document, with every value as long as it
+            // gets: a two-line quote with a product variation, the order made
+            // from it with a billing and a shipping address, that order's part
+            // invoice, delivery and purchase order (so it keeps its buttons
+            // for the rest), a lead, a deal and a feature. The dashboard shows
+            // the same records, plus an upcoming task and recent activity.
+            Route::get('/fixture/record-narrow', function () {
                 $user = Auth::user();
-                $records = [
-                    'organization' => Organization::create([
-                        'name' => 'Consolidated-International-Hydraulic-Engineering-Holdings',
-                        'vat_number' => 'GB123456789', 'number_of_employees' => 250,
-                        'linkedin' => 'consolidated-international-hydraulic-engineering-holdings',
-                        'description' => 'An organization for the narrow screen test.', 'user_owner_id' => $user->id,
-                    ]),
-                    'person' => Person::create([
-                        'first_name' => 'Maximilian', 'middle_name' => 'Alexander', 'last_name' => 'Wolverhampton-Cholmondeley-Fitzwilliam-Montgomery',
-                        'description' => 'A person for the narrow screen test.', 'user_owner_id' => $user->id,
-                    ]),
+                ['organization' => $organization, 'person' => $person] = self::narrowContacts($user);
+                $owner = User::firstOrCreate(['email' => 'long-owner@example.test'], ['name' => 'Bartholomew Montgomery-Fitzwilliam-Cholmondeley-Featherstonehaugh', 'crm_access' => 1, 'password' => bcrypt('test')]);
+                $contacts = ['person_id' => $person->id, 'organization_id' => $organization->id, 'user_owner_id' => $owner->id, 'currency' => 'USD'];
+                $title = 'Industrial-Grade-Stainless-Steel-Hydraulic-Pressure-Regulator-Replacement';
+                $reference = 'PROCUREMENT-REFERENCE-HYDRAULIC-ENGINEERING-0001234567';
+                $terms = 'Payment within 30 days: https://example.test/terms/consolidated-international-hydraulic-engineering-holdings';
+                $description = 'Replacement of every regulator on the second production line, see https://example.test/specifications/industrial-grade-stainless-steel-hydraulic-pressure-regulator.pdf';
+
+                $product = Product::create(['name' => 'Industrial-Grade-Stainless-Steel-Hydraulic-Pressure-Regulator', 'code' => 'SKU-HYDRAULIC-REGULATOR-0001234567']);
+                $variation = $product->productVariations()->create(['name' => 'Large-Bore-High-Pressure-Configuration', 'code' => 'SKU-HYDRAULIC-LARGE-BORE-HIGH-PRESSURE']);
+                // 10% tax. Quote and order lines take tax in stored cents,
+                // invoice and purchase order lines in dollars.
+                $lines = [
+                    ['product_id' => $product->id, 'product_variation_id' => $variation->id, 'quantity' => 12, 'price' => 1249.99, 'amount' => 14999.88, 'tax_amount' => 149999, 'tax_rate' => 10, 'order' => 0, 'comments' => 'Pressure test certificates to be supplied with every unit.'],
+                    ['product_id' => $product->id, 'quantity' => 3, 'price' => 19999.50, 'amount' => 59998.50, 'tax_amount' => 599985, 'tax_rate' => 10, 'order' => 1],
                 ];
+                $totals = ['subtotal' => 74998.38, 'discount' => 0, 'tax' => 7499.84, 'adjustments' => 0, 'total' => 82498.22];
+                $part = ['product_id' => $product->id, 'product_variation_id' => $variation->id, 'quantity' => 2, 'price' => 1249.99, 'amount' => 2499.98, 'tax_amount' => 250.00, 'tax_rate' => 10, 'order' => 0, 'comments' => 'First shipment.'];
+                $partTotals = ['subtotal' => 2499.98, 'tax' => 250.00, 'total' => 2749.98];
+
+                $quote = Quote::create($contacts + $totals + ['title' => $title, 'reference' => $reference, 'description' => $description, 'issue_at' => now(), 'expire_at' => now()->addMonth()]);
+                $quote->quoteProducts()->createMany($lines);
+                $order = Order::create($contacts + $totals + ['quote_id' => $quote->id, 'reference' => $reference, 'description' => $description]);
+                $orderLine = $order->orderProducts()->createMany($lines)->first();
+                $invoice = Invoice::create($contacts + $partTotals + ['order_id' => $order->id, 'reference' => $reference, 'terms' => $terms, 'issue_date' => now(), 'due_date' => now()->addMonth(), 'amount_due' => 2749.98]);
+                $invoice->invoiceLines()->create($part + ['order_product_id' => $orderLine->id]);
+                $delivery = Delivery::create(['order_id' => $order->id, 'delivery_expected' => now()->addWeek(), 'user_owner_id' => $owner->id]);
+                $delivery->deliveryProducts()->create(['order_product_id' => $orderLine->id, 'quantity' => 2]);
+                $purchaseOrder = PurchaseOrder::create($contacts + $partTotals + ['order_id' => $order->id, 'reference' => $reference, 'terms' => $terms, 'issue_date' => now(), 'delivery_date' => now()->addWeek(), 'delivery_type' => 'deliver', 'delivery_instructions' => $description]);
+                $purchaseOrder->purchaseOrderLines()->create($part + ['order_product_id' => $orderLine->id]);
+                $lead = Lead::create($contacts + ['title' => $title, 'description' => $description, 'amount' => 82498.22]);
+                $deal = Deal::create($contacts + ['title' => $title, 'description' => $description, 'amount' => 82498.22, 'expected_close' => now()->addMonth()]);
+                $deal->dealProducts()->createMany(array_map(fn ($line) => array_diff_key($line, ['tax_amount' => 0, 'tax_rate' => 0]), $lines));
+
+                $types = [];
+                foreach ([5 => 'Billing', 6 => 'Shipping'] as $id => $name) {
+                    $types[$id] = AddressType::unguarded(fn () => AddressType::firstOrCreate(['id' => $id], ['name' => $name]));
+                }
+                $billing = ['line1' => 'Accounts Payable, Level 42, International Towers Sydney', 'line2' => 'Tower Three, 300 Barangaroo Avenue', 'city' => 'Barangaroo', 'state' => 'NSW', 'code' => '2000', 'country' => 'Australia', 'address_type_id' => $types[5]->id];
+                $shipping = ['contact' => 'Maximilian Wolverhampton-Cholmondeley-Fitzwilliam', 'phone' => '+61 2 9876 5432', 'line1' => 'Receiving Dock 17, Hydraulic Engineering Distribution Centre', 'line2' => '1200 Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch Road', 'city' => 'Eastern Creek', 'state' => 'NSW', 'code' => '2766', 'country' => 'Australia', 'address_type_id' => $types[6]->id];
+                $order->addresses()->create($billing);
+                foreach ([$order->addresses(), $delivery->addresses(), $purchaseOrder->address()] as $relation) {
+                    $relation->create($shipping);
+                }
+
                 $field = Field::firstOrCreate(['name' => 'Procurement portal'], ['type' => 'text']);
-                foreach ($records as $model) {
-                    $model->phones()->create(['number' => '+61 2 9876 5432', 'type' => 'work', 'primary' => true]);
-                    $model->emails()->create(['address' => 'procurement.department.head@consolidated-hydraulic-engineering.example.com', 'type' => 'work', 'primary' => true]);
-                    $model->addresses()->create([
-                        'external_id' => Str::uuid()->toString(),
-                        'line1' => 'Level 42, International Towers Sydney', 'line2' => 'Tower Three, 300 Barangaroo Avenue',
-                        'city' => 'Barangaroo', 'state' => 'NSW', 'code' => '2000', 'country' => 'Australia', 'primary' => true,
-                    ]);
+                foreach ([$quote, $order, $lead, $deal] as $model) {
                     foreach (['Enterprise', 'Key account', 'Hydraulics'] as $name) {
                         $model->labels()->attach(Label::firstOrCreate(['name' => $name], ['hex' => '05b3a9'])->id);
                     }
                     $model->fields()->create(['field_id' => $field->id, 'value' => 'https://procurement.example.test/suppliers/consolidated-international-hydraulic-engineering-holdings']);
-
-                    $items = [
-                        $model->tasks()->create([
-                            'name' => 'Follow up on the quarterly pricing review with the procurement team',
-                            'start_at' => '2026-08-08 09:00:00', 'due_at' => '2026-09-18 17:30:00', 'user_owner_id' => $user->id,
-                        ]),
-                        $model->calls()->create(['name' => 'Quarterly pricing review call', 'start_at' => '2026-08-08 09:00:00', 'finish_at' => '2026-08-08 10:30:00']),
-                    ];
-                    foreach ($items as $item) {
-                        $model->activities()->create([
-                            'causeable_type' => $user->getMorphClass(), 'causeable_id' => $user->id,
-                            'timelineable_type' => $model->getMorphClass(), 'timelineable_id' => $model->id,
-                            'recordable_type' => $item->getMorphClass(), 'recordable_id' => $item->id,
-                        ]);
-                    }
-                }
-                // Each is the other's related contact, as RelatedPeople saves it.
-                foreach ([[$records['organization'], $records['person']], [$records['person'], $records['organization']]] as [$model, $other]) {
-                    $model->contacts()->create(['entityable_type' => $other->getMorphClass(), 'entityable_id' => $other->id]);
                 }
 
-                return array_map(fn ($model) => $model->id, $records);
+                $status = FeatureStatus::firstOrCreate(['name' => 'Under consideration'], ['color' => '#05b3a9']);
+                $feature = Feature::create(['title' => $title, 'description' => $description, 'feature_status_id' => $status->id, 'submitted_by_user_id' => $owner->id, 'is_public' => true, 'votes_count' => 1, 'views_count' => 1]);
+                FeatureVote::create(['feature_id' => $feature->id, 'user_id' => $owner->id]);
+
+                $task = $order->tasks()->create(['name' => 'Confirm-the-hydraulic-pressure-regulator-installation-schedule with the procurement team', 'due_at' => now()->addWeek(), 'user_owner_id' => $user->id]);
+                $order->activities()->create([
+                    'causeable_type' => $owner->getMorphClass(), 'causeable_id' => $owner->id, 'description' => 'created',
+                    'timelineable_type' => $order->getMorphClass(), 'timelineable_id' => $order->id,
+                    'recordable_type' => $task->getMorphClass(), 'recordable_id' => $task->id,
+                ]);
+
+                return array_map(fn ($model) => ['id' => $model->id, 'external_id' => $model->external_id], [
+                    'order' => $order, 'quote' => $quote, 'lead' => $lead, 'deal' => $deal, 'invoice' => $invoice,
+                    'delivery' => $delivery, 'purchase-order' => $purchaseOrder, 'feature' => $feature,
+                ]);
             });
+            Route::get('/fixture/dashboard', fn () => view()->file(__DIR__.'/page.blade.php', ['component' => 'crm-dashboard', 'parameters' => []]));
             Route::get('/fixture/show/{type}/{id}', function ($type, $id) {
-                $class = ['organization' => Organization::class, 'person' => Person::class, 'product' => Product::class][$type];
+                $class = 'VentureDrake\\LaravelCrm\\Models\\'.Str::studly($type);
 
-                return view()->file(__DIR__.'/page.blade.php', ['component' => 'crm-'.$type.'-show', 'parameters' => [$type => $class::findOrFail($id)]]);
+                return view()->file(__DIR__.'/page.blade.php', ['component' => 'crm-'.$type.'-show', 'parameters' => [Str::camel($type) => $class::findOrFail($id)]]);
             });
             Route::get('/fixture/file-result/{id}', function ($id) {
                 return ['deleted' => File::withTrashed()->findOrFail($id)->trashed()];
@@ -351,6 +385,65 @@ class FixtureProvider extends ServiceProvider
                 return ['quantities' => $line->deliveryProducts()->pluck('quantity'), 'remainder' => $line->deliveryRemainder()];
             });
         });
+    }
+
+    /**
+     * A person and an organization with a long unbroken name, email, address
+     * and LinkedIn handle, labels, a custom field, each other as a related
+     * contact, and a task and a call logged as activities, so the pages that
+     * show them are as wide as they get.
+     *
+     * @return array{organization: Organization, person: Person}
+     */
+    private static function narrowContacts(User $user): array
+    {
+        $records = [
+            'organization' => Organization::create([
+                'name' => 'Consolidated-International-Hydraulic-Engineering-Holdings',
+                'vat_number' => 'GB123456789', 'number_of_employees' => 250,
+                'linkedin' => 'consolidated-international-hydraulic-engineering-holdings',
+                'description' => 'An organization for the narrow screen test.', 'user_owner_id' => $user->id,
+            ]),
+            'person' => Person::create([
+                'first_name' => 'Maximilian', 'middle_name' => 'Alexander', 'last_name' => 'Wolverhampton-Cholmondeley-Fitzwilliam-Montgomery',
+                'description' => 'A person for the narrow screen test.', 'user_owner_id' => $user->id,
+            ]),
+        ];
+        $field = Field::firstOrCreate(['name' => 'Procurement portal'], ['type' => 'text']);
+        foreach ($records as $model) {
+            $model->phones()->create(['number' => '+61 2 9876 5432', 'type' => 'work', 'primary' => true]);
+            $model->emails()->create(['address' => 'procurement.department.head@consolidated-hydraulic-engineering.example.com', 'type' => 'work', 'primary' => true]);
+            $model->addresses()->create([
+                'external_id' => Str::uuid()->toString(),
+                'line1' => 'Level 42, International Towers Sydney', 'line2' => 'Tower Three, 300 Barangaroo Avenue',
+                'city' => 'Barangaroo', 'state' => 'NSW', 'code' => '2000', 'country' => 'Australia', 'primary' => true,
+            ]);
+            foreach (['Enterprise', 'Key account', 'Hydraulics'] as $name) {
+                $model->labels()->attach(Label::firstOrCreate(['name' => $name], ['hex' => '05b3a9'])->id);
+            }
+            $model->fields()->create(['field_id' => $field->id, 'value' => 'https://procurement.example.test/suppliers/consolidated-international-hydraulic-engineering-holdings']);
+
+            $items = [
+                $model->tasks()->create([
+                    'name' => 'Follow up on the quarterly pricing review with the procurement team',
+                    'start_at' => '2026-08-08 09:00:00', 'due_at' => '2026-09-18 17:30:00', 'user_owner_id' => $user->id,
+                ]),
+                $model->calls()->create(['name' => 'Quarterly pricing review call', 'start_at' => '2026-08-08 09:00:00', 'finish_at' => '2026-08-08 10:30:00']),
+            ];
+            foreach ($items as $item) {
+                $model->activities()->create([
+                    'causeable_type' => $user->getMorphClass(), 'causeable_id' => $user->id,
+                    'timelineable_type' => $model->getMorphClass(), 'timelineable_id' => $model->id,
+                    'recordable_type' => $item->getMorphClass(), 'recordable_id' => $item->id,
+                ]);
+            }
+        }
+        // Each is the other's related contact, as RelatedPeople saves it.
+        foreach ([[$records['organization'], $records['person']], [$records['person'], $records['organization']]] as [$model, $other]) {
+            $model->contacts()->create(['entityable_type' => $other->getMorphClass(), 'entityable_id' => $other->id]);
+        }
+
+        return $records;
     }
 
     public static function families(): array
