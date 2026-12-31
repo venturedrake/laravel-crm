@@ -763,6 +763,22 @@ some of its permissions. **`laravelcrm:consolidate-roles` lists such roles as ke
 lack.** If the team did not choose that, reset the role in the CRM: see
 [Copies that are kept](#copies-that-are-kept).
 
+### Dashboard totals per currency
+
+The dashboard added up amounts in every currency and showed the result in the CRM currency, so a ¥495
+quote counted as $495.00. It now shows a separate total for each currency, the CRM currency first, and
+the Revenue and Deals Pipeline charts have a series for each (#176). **If you use more than one currency,
+the figure in the CRM currency goes down**, because the other currencies are no longer in it. If you use
+only the CRM currency, nothing changes.
+
+- **Nothing is converted.** The CRM has no exchange rates.
+- **Re-publish `livewire/dashboard.blade.php`** if you have published it. An old copy keeps working, but
+  shows only the amounts in the CRM currency and leaves out the others. The counts beside them still
+  include every currency.
+- **If your own code extends the `Dashboard` component**, properties such as `quotesValue` now hold the
+  CRM currency's amount only. The new ones, such as `quotesTotals`, hold `[currency => amount x 100]`.
+  `groupByGranularity()` now only counts records; use `sumByGranularity()` for amounts.
+
 ### Teams installs with their own Team model
 
 The CRM used to look for existing teams only through `App\Models\Team` and `App\Team`. With a model

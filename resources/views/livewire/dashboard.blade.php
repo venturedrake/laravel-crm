@@ -35,34 +35,43 @@
         @hasdealsenabled
             <x-mary-stat
                 title="{{ ucfirst(__('laravel-crm::lang.pipeline')) }} {{ __('laravel-crm::lang.value') }}"
-                value="{{ crm_money($this->openDealsValue, $this->getCurrency()) }}"
                 icon="o-chart-bar"
                 color="text-secondary"
                 description="{{ $this->openDealsCount }} {{ __('laravel-crm::lang.open') }} {{ strtolower(__('laravel-crm::lang.deals')) }}"
                 class="shadow-sm"
-            />
+            >
+                @foreach($this->openDealsTotals as $currency => $total)
+                    <div>{{ $this->formatTotal($total, $currency) }}</div>
+                @endforeach
+            </x-mary-stat>
         @endhasdealsenabled
 
         @hasdealsenabled
             <x-mary-stat
                 title="{{ ucfirst(__('laravel-crm::lang.deals')) }} {{ ucfirst(__('laravel-crm::lang.won')) }}"
-                value="{{ crm_money($this->wonDealsValue, $this->getCurrency()) }}"
                 icon="o-trophy"
                 color="text-success"
                 description="{{ $this->wonDealsCount }} {{ strtolower(__('laravel-crm::lang.deals')) }} {{ strtolower(__('laravel-crm::lang.won')) }}"
                 class="shadow-sm"
-            />
+            >
+                @foreach($this->wonDealsTotals as $currency => $total)
+                    <div>{{ $this->formatTotal($total, $currency) }}</div>
+                @endforeach
+            </x-mary-stat>
         @endhasdealsenabled
 
         @hasinvoicesenabled
             <x-mary-stat
                 title="{{ ucfirst(__('laravel-crm::lang.outstanding')) }}"
-                value="{{ crm_money($this->invoicesOutstandingValue, $this->getCurrency()) }}"
                 icon="o-clock"
                 color="text-warning"
                 description="{{ $this->invoicesOutstandingCount }} {{ strtolower(__('laravel-crm::lang.unpaid')) }} {{ strtolower(__('laravel-crm::lang.invoices')) }}"
                 class="shadow-sm"
-            />
+            >
+                @foreach($this->invoicesOutstandingTotals as $currency => $total)
+                    <div>{{ $this->formatTotal($total, $currency) }}</div>
+                @endforeach
+            </x-mary-stat>
         @endhasinvoicesenabled
     </div>
 
@@ -71,34 +80,43 @@
         @hasinvoicesenabled
             <x-mary-stat
                 title="{{ ucfirst(__('laravel-crm::lang.invoices')) }} {{ ucfirst(__('laravel-crm::lang.paid')) }}"
-                value="{{ crm_money($this->invoicesPaidValue, $this->getCurrency()) }}"
                 icon="o-banknotes"
                 color="text-success"
                 description="{{ $this->invoicesPaidCount }} {{ strtolower(__('laravel-crm::lang.invoices')) }}"
                 class="shadow-sm"
-            />
+            >
+                @foreach($this->invoicesPaidTotals as $currency => $total)
+                    <div>{{ $this->formatTotal($total, $currency) }}</div>
+                @endforeach
+            </x-mary-stat>
         @endhasinvoicesenabled
 
         @hasquotesenabled
             <x-mary-stat
                 title="{{ ucfirst(__('laravel-crm::lang.quotes')) }}"
-                value="{{ $this->quotesCount }}"
                 icon="o-document-text"
                 color="text-primary"
-                description="{{ crm_money($this->quotesValue, $this->getCurrency()) }} {{ strtolower(__('laravel-crm::lang.total')) }}"
                 class="shadow-sm"
-            />
+            >
+                {{ $this->quotesCount }}
+                @foreach($this->quotesTotals as $currency => $total)
+                    <div class="stat-desc font-normal">{{ $this->formatTotal($total, $currency) }} {{ strtolower(__('laravel-crm::lang.total')) }}</div>
+                @endforeach
+            </x-mary-stat>
         @endhasquotesenabled
 
         @hasordersenabled
             <x-mary-stat
                 title="{{ ucfirst(__('laravel-crm::lang.orders')) }}"
-                value="{{ $this->ordersCount }}"
                 icon="o-shopping-cart"
                 color="text-accent"
-                description="{{ crm_money($this->ordersValue, $this->getCurrency()) }} {{ strtolower(__('laravel-crm::lang.total')) }}"
                 class="shadow-sm"
-            />
+            >
+                {{ $this->ordersCount }}
+                @foreach($this->ordersTotals as $currency => $total)
+                    <div class="stat-desc font-normal">{{ $this->formatTotal($total, $currency) }} {{ strtolower(__('laravel-crm::lang.total')) }}</div>
+                @endforeach
+            </x-mary-stat>
         @endhasordersenabled
 
         <x-mary-stat

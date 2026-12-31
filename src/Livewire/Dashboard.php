@@ -4,7 +4,9 @@ namespace VentureDrake\LaravelCrm\Livewire;
 
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
+use Illuminate\Database\Eloquent\Builder;
 use Livewire\Component;
+use Money\Exception\UnknownCurrencyException;
 use VentureDrake\LaravelCrm\Models\Activity;
 use VentureDrake\LaravelCrm\Models\Deal;
 use VentureDrake\LaravelCrm\Models\Delivery;
@@ -77,6 +79,77 @@ class Dashboard extends Component
         return number_format($amountInCents / 100, 2);
     }
 
+    /**
+     * A stored total for display. The API accepts any three letters as a currency,
+     * and one record with a code that does not exist must not take the page down.
+     */
+    public function formatTotal(int $total, string $currency): string
+    {
+        try {
+            return (string) crm_money($total, $currency);
+        } catch (UnknownCurrencyException) {
+            return $currency.' '.$this->formatMoney($total);
+        }
+    }
+
+    // --- Totals per currency ---
+
+    // The CRM has no exchange rates, so amounts in different currencies are never
+    // added together: every total is a list of [currency => stored amount (x 100)].
+
+    protected function currencyCode(?string $currency = null): string
+    {
+        return strtoupper(trim((string) $currency))
+            ?: (strtoupper(trim($this->getCurrency())) ?: 'USD');
+    }
+
+    /**
+     * Order an array keyed by currency: the CRM currency first, then alphabetically.
+     */
+    protected function sortByCurrency(array $byCurrency): array
+    {
+        ksort($byCurrency);
+
+        $crmCurrency = $this->currencyCode();
+
+        return isset($byCurrency[$crmCurrency])
+            ? [$crmCurrency => $byCurrency[$crmCurrency]] + $byCurrency
+            : $byCurrency;
+    }
+
+    /**
+     * Sum a money column per currency. Currencies that come to nothing are left
+     * out, and with none left the total is zero in the CRM currency.
+     *
+     * @return array<string, int>
+     */
+    protected function totalsByCurrency(Builder $query, string $column): array
+    {
+        $rows = $query->toBase()
+            ->select('currency')
+            ->selectRaw(sprintf('SUM(%s) as currency_total', $query->getQuery()->getGrammar()->wrap($column)))
+            ->groupBy('currency')
+            ->get();
+
+        $totals = [];
+
+        foreach ($rows as $row) {
+            $currency = $this->currencyCode($row->currency);
+            $totals[$currency] = ($totals[$currency] ?? 0) + (int) $row->currency_total;
+        }
+
+        return $this->sortByCurrency(array_filter($totals)) ?: [$this->currencyCode() => 0];
+    }
+
+    /**
+     * The CRM currency's part of a total. The *Value properties return this: the
+     * dashboard no longer uses them, but a published copy of its old view does.
+     */
+    protected function crmCurrencyTotal(array $totals): int
+    {
+        return $totals[$this->currencyCode()] ?? 0;
+    }
+
     // --- Stat computations ---
 
     public function getOpenLeadsCountProperty(): int
@@ -92,9 +165,10 @@ class Dashboard extends Component
     {
         [$start, $end] = $this->getDateRange();
 
-        return (int) Lead::whereNull('converted_at')
-            ->whereBetween('created_at', [$start, $end])
-            ->sum('amount');
+        return $this->crmCurrencyTotal($this->totalsByCurrency(
+            Lead::whereNull('converted_at')->whereBetween('created_at', [$start, $end]),
+            'amount'
+        ));
     }
 
     public function getConvertedLeadsCountProperty(): int
@@ -128,9 +202,17 @@ class Dashboard extends Component
         return Deal::whereNull('closed_status')->count();
     }
 
+    public function getOpenDealsTotalsProperty(): array
+    {
+        return $this->totalsByCurrency(
+            Deal::whereNull('closed_status'),
+            'amount'
+        );
+    }
+
     public function getOpenDealsValueProperty(): int
     {
-        return (int) Deal::whereNull('closed_status')->sum('amount');
+        return $this->crmCurrencyTotal($this->openDealsTotals);
     }
 
     public function getWonDealsCountProperty(): int
@@ -142,13 +224,19 @@ class Dashboard extends Component
             ->count();
     }
 
-    public function getWonDealsValueProperty(): int
+    public function getWonDealsTotalsProperty(): array
     {
         [$start, $end] = $this->getDateRange();
 
-        return (int) Deal::where('closed_status', 'won')
-            ->whereBetween('closed_at', [$start, $end])
-            ->sum('amount');
+        return $this->totalsByCurrency(
+            Deal::where('closed_status', 'won')->whereBetween('closed_at', [$start, $end]),
+            'amount'
+        );
+    }
+
+    public function getWonDealsValueProperty(): int
+    {
+        return $this->crmCurrencyTotal($this->wonDealsTotals);
     }
 
     public function getLostDealsCountProperty(): int
@@ -167,11 +255,19 @@ class Dashboard extends Component
         return Quote::whereBetween('created_at', [$start, $end])->count();
     }
 
-    public function getQuotesValueProperty(): int
+    public function getQuotesTotalsProperty(): array
     {
         [$start, $end] = $this->getDateRange();
 
-        return (int) Quote::whereBetween('created_at', [$start, $end])->sum('total');
+        return $this->totalsByCurrency(
+            Quote::whereBetween('created_at', [$start, $end]),
+            'total'
+        );
+    }
+
+    public function getQuotesValueProperty(): int
+    {
+        return $this->crmCurrencyTotal($this->quotesTotals);
     }
 
     public function getOrdersCountProperty(): int
@@ -181,11 +277,19 @@ class Dashboard extends Component
         return Order::whereBetween('created_at', [$start, $end])->count();
     }
 
-    public function getOrdersValueProperty(): int
+    public function getOrdersTotalsProperty(): array
     {
         [$start, $end] = $this->getDateRange();
 
-        return (int) Order::whereBetween('created_at', [$start, $end])->sum('total');
+        return $this->totalsByCurrency(
+            Order::whereBetween('created_at', [$start, $end]),
+            'total'
+        );
+    }
+
+    public function getOrdersValueProperty(): int
+    {
+        return $this->crmCurrencyTotal($this->ordersTotals);
     }
 
     public function getInvoicesOutstandingCountProperty(): int
@@ -193,11 +297,17 @@ class Dashboard extends Component
         return Invoice::whereNull('fully_paid_at')->count();
     }
 
+    public function getInvoicesOutstandingTotalsProperty(): array
+    {
+        return $this->totalsByCurrency(
+            Invoice::whereNull('fully_paid_at')->where('amount_due', '>', 0),
+            'amount_due'
+        );
+    }
+
     public function getInvoicesOutstandingValueProperty(): int
     {
-        return (int) Invoice::whereNull('fully_paid_at')
-            ->where('amount_due', '>', 0)
-            ->sum('amount_due');
+        return $this->crmCurrencyTotal($this->invoicesOutstandingTotals);
     }
 
     public function getInvoicesPaidCountProperty(): int
@@ -209,13 +319,19 @@ class Dashboard extends Component
             ->count();
     }
 
-    public function getInvoicesPaidValueProperty(): int
+    public function getInvoicesPaidTotalsProperty(): array
     {
         [$start, $end] = $this->getDateRange();
 
-        return (int) Invoice::whereNotNull('fully_paid_at')
-            ->whereBetween('fully_paid_at', [$start, $end])
-            ->sum('total');
+        return $this->totalsByCurrency(
+            Invoice::whereNotNull('fully_paid_at')->whereBetween('fully_paid_at', [$start, $end]),
+            'total'
+        );
+    }
+
+    public function getInvoicesPaidValueProperty(): int
+    {
+        return $this->crmCurrencyTotal($this->invoicesPaidTotals);
     }
 
     public function getNewPeopleCountProperty(): int
@@ -327,108 +443,136 @@ class Dashboard extends Component
         return $labels;
     }
 
-    protected function groupByGranularity($query, string $dateColumn = 'created_at', string $aggregate = 'count', ?string $sumColumn = null): array
+    /**
+     * The chart label, as built by getDateLabels(), that a date falls under.
+     */
+    protected function dateLabel($date, string $granularity): string
     {
-        [$start, $end] = $this->getDateRange();
+        $date = Carbon::parse($date);
+
+        return match ($granularity) {
+            'hour' => $date->format('H').':00',
+            'day' => $date->format('M d'),
+            'week' => 'W'.$date->weekOfYear.' '.$date->copy()->startOfWeek()->format('M d'),
+            default => $date->format('M Y'),
+        };
+    }
+
+    // Records are grouped in PHP, as date formatting differs between databases.
+
+    protected function groupByGranularity($query, string $dateColumn = 'created_at'): array
+    {
         $granularity = $this->getGranularity();
-        $labels = $this->getDateLabels();
+        $grouped = array_fill_keys($this->getDateLabels(), 0);
 
-        $prefix = config('laravel-crm.db_table_prefix');
+        $dates = $query->whereBetween($dateColumn, $this->getDateRange())
+            ->toBase()
+            ->pluck($dateColumn);
 
-        if ($granularity === 'hour') {
-            $format = '%H:00';
-            $phpFormat = 'H:00';
-        } elseif ($granularity === 'day') {
-            $format = '%b %d';
-            $phpFormat = 'M d';
-        } elseif ($granularity === 'week') {
-            // We'll use PHP-side grouping for weeks
-            $format = null;
-            $phpFormat = null;
-        } else {
-            $format = '%b %Y';
-            $phpFormat = 'M Y';
-        }
+        foreach ($dates as $date) {
+            $label = $this->dateLabel($date, $granularity);
 
-        // Use PHP-side grouping for reliable results across MySQL versions
-        $records = $query->whereBetween($dateColumn, [$start, $end])
-            ->orderBy($dateColumn)
-            ->get();
-
-        $grouped = [];
-        foreach ($labels as $label) {
-            $grouped[$label] = 0;
-        }
-
-        foreach ($records as $record) {
-            $date = Carbon::parse($record->$dateColumn);
-
-            if ($granularity === 'hour') {
-                $key = $date->format('H').':00';
-            } elseif ($granularity === 'day') {
-                $key = $date->format('M d');
-            } elseif ($granularity === 'week') {
-                $key = 'W'.$date->weekOfYear.' '.$date->copy()->startOfWeek()->format('M d');
-            } else {
-                $key = $date->format('M Y');
-            }
-
-            if (isset($grouped[$key])) {
-                if ($aggregate === 'sum' && $sumColumn) {
-                    $grouped[$key] += (int) $record->$sumColumn;
-                } else {
-                    $grouped[$key]++;
-                }
+            if (isset($grouped[$label])) {
+                $grouped[$label]++;
             }
         }
 
         return array_values($grouped);
     }
 
+    /**
+     * Sum a money column per chart label, as one series per currency. The same
+     * currencies are left out as in totalsByCurrency().
+     *
+     * @return array<string, array<int, int>>
+     */
+    protected function sumByGranularity(Builder $query, string $dateColumn, string $sumColumn): array
+    {
+        $granularity = $this->getGranularity();
+        $empty = array_fill_keys($this->getDateLabels(), 0);
+
+        $records = $query->whereBetween($dateColumn, $this->getDateRange())
+            ->toBase()
+            ->get([$dateColumn, $sumColumn, 'currency']);
+
+        $series = [];
+
+        foreach ($records as $record) {
+            $label = $this->dateLabel($record->$dateColumn, $granularity);
+
+            if (isset($empty[$label])) {
+                $currency = $this->currencyCode($record->currency);
+                $series[$currency] ??= $empty;
+                $series[$currency][$label] += (int) $record->$sumColumn;
+            }
+        }
+
+        return array_map('array_values', $this->withoutEmptySeries($series, $empty));
+    }
+
+    /**
+     * Sort chart series by currency and drop those with nothing to draw, leaving
+     * a flat one in the CRM currency when that is all of them.
+     */
+    protected function withoutEmptySeries(array $series, array $empty): array
+    {
+        return $this->sortByCurrency(array_filter($series, fn (array $values) => array_filter($values) !== []))
+            ?: [$this->currencyCode() => $empty];
+    }
+
+    /**
+     * Whether a chart has to name its currencies: only if one is not the CRM's.
+     */
+    protected function hasOtherCurrency(array $currencies): bool
+    {
+        return array_diff($currencies, [$this->currencyCode()]) !== [];
+    }
+
+    // Stored amounts are x 100 in every currency.
+    protected function chartAmounts(array $stored): array
+    {
+        return array_map(fn ($amount) => round($amount / 100, 2), array_values($stored));
+    }
+
     protected function buildRevenueChart(): array
     {
         $labels = $this->getDateLabels();
 
-        $invoicePaidData = $this->groupByGranularity(
-            Invoice::whereNotNull('fully_paid_at')->select('*'),
-            'fully_paid_at',
-            'sum',
-            'total'
-        );
+        $invoices = $this->sumByGranularity(Invoice::whereNotNull('fully_paid_at'), 'fully_paid_at', 'total');
+        $orders = $this->sumByGranularity(Order::query(), 'created_at', 'total');
 
-        // Convert from cents to dollars
-        $invoicePaidData = array_map(fn ($v) => round($v / 100, 2), $invoicePaidData);
+        $currencies = array_keys($this->sortByCurrency($invoices + $orders));
+        $showCurrency = $this->hasOtherCurrency($currencies);
 
-        $orderData = $this->groupByGranularity(
-            Order::select('*'),
-            'created_at',
-            'sum',
-            'total'
-        );
-        $orderData = array_map(fn ($v) => round($v / 100, 2), $orderData);
+        // Colour tells invoices from orders, so a dash pattern tells the currencies
+        // apart. It is the same one for both, and the first currency's is solid.
+        $dashes = [[], [6, 4], [2, 3], [12, 4, 2, 4], [12, 6]];
+
+        $datasets = [];
+
+        foreach ([
+            [ucfirst(__('laravel-crm::lang.invoices')).' ('.__('laravel-crm::lang.paid').')', $invoices, '#05b3a9', 'rgba(5, 179, 169, 0.1)'],
+            [ucfirst(__('laravel-crm::lang.orders')), $orders, '#6505B3', 'rgba(101, 5, 179, 0.1)'],
+        ] as [$label, $series, $color, $background]) {
+            foreach ($series as $currency => $values) {
+                $dash = $dashes[array_search($currency, $currencies, true) % count($dashes)];
+
+                $datasets[] = [
+                    'label' => $label.($showCurrency ? ' ('.$currency.')' : ''),
+                    'data' => $this->chartAmounts($values),
+                    'borderColor' => $color,
+                    'backgroundColor' => $background,
+                    'fill' => true,
+                    'tension' => 0.3,
+                ] + ($dash ? ['borderDash' => $dash] : []);
+            }
+        }
 
         return [
             'type' => 'line',
             'data' => [
                 'labels' => $labels,
-                'datasets' => [
-                    [
-                        'label' => ucfirst(__('laravel-crm::lang.invoices')).' ('.__('laravel-crm::lang.paid').')',
-                        'data' => $invoicePaidData,
-                        'borderColor' => '#05b3a9',
-                        'backgroundColor' => 'rgba(5, 179, 169, 0.1)',
-                        'fill' => true,
-                        'tension' => 0.3,
-                    ],
-                    [
-                        'label' => ucfirst(__('laravel-crm::lang.orders')),
-                        'data' => $orderData,
-                        'borderColor' => '#6505B3',
-                        'backgroundColor' => 'rgba(101, 5, 179, 0.1)',
-                        'fill' => true,
-                        'tension' => 0.3,
-                    ],
-                ],
+                'datasets' => $datasets,
             ],
             'options' => [
                 'responsive' => true,
@@ -451,40 +595,60 @@ class Dashboard extends Component
     protected function buildPipelineChart(): array
     {
         $stages = PipelineStage::orderBy('order', 'asc')->get();
-
-        $labels = [];
-        $values = [];
+        $labels = $stages->pluck('name')->all();
         $colors = [
             '#05b3a9', '#6505B3', '#B34105', '#2563eb', '#d946ef',
             '#f59e0b', '#10b981', '#6366f1', '#ef4444', '#8b5cf6',
         ];
 
-        foreach ($stages as $i => $stage) {
-            $labels[] = $stage->name;
-            $sum = Deal::where('pipeline_stage_id', $stage->id)
-                ->whereNull('closed_status')
-                ->sum('amount');
-            $values[] = round($sum / 100, 2);
+        $query = Deal::whereNull('closed_status')->whereIn('pipeline_stage_id', $stages->pluck('id'));
+
+        $rows = $query->toBase()
+            ->select('pipeline_stage_id', 'currency')
+            ->selectRaw(sprintf('SUM(%s) as stage_total', $query->getQuery()->getGrammar()->wrap('amount')))
+            ->groupBy('pipeline_stage_id', 'currency')
+            ->get();
+
+        $empty = array_fill_keys($stages->pluck('id')->all(), 0);
+        $series = [];
+
+        foreach ($rows as $row) {
+            $currency = $this->currencyCode($row->currency);
+            $series[$currency] ??= $empty;
+            $series[$currency][$row->pipeline_stage_id] += (int) $row->stage_total;
+        }
+
+        $series = $this->withoutEmptySeries($series, $empty);
+        $currencies = array_keys($series);
+        $showCurrency = $this->hasOtherCurrency($currencies);
+        $label = ucfirst(__('laravel-crm::lang.deals')).' '.__('laravel-crm::lang.value');
+
+        $datasets = [];
+
+        // A colour per stage, unless the currencies have to be told apart: then
+        // each has a colour, and the legend says which.
+        foreach ($currencies as $i => $currency) {
+            $datasets[] = [
+                'label' => $label.($showCurrency ? ' ('.$currency.')' : ''),
+                'data' => $this->chartAmounts($series[$currency]),
+                'backgroundColor' => $showCurrency
+                    ? $colors[$i % count($colors)]
+                    : array_slice($colors, 0, count($labels)),
+                'borderRadius' => 4,
+            ];
         }
 
         return [
             'type' => 'bar',
             'data' => [
                 'labels' => $labels,
-                'datasets' => [
-                    [
-                        'label' => ucfirst(__('laravel-crm::lang.deals')).' '.__('laravel-crm::lang.value'),
-                        'data' => $values,
-                        'backgroundColor' => array_slice($colors, 0, count($labels)),
-                        'borderRadius' => 4,
-                    ],
-                ],
+                'datasets' => $datasets,
             ],
             'options' => [
                 'responsive' => true,
                 'maintainAspectRatio' => false,
                 'plugins' => [
-                    'legend' => ['display' => false],
+                    'legend' => $showCurrency ? ['position' => 'bottom'] : ['display' => false],
                 ],
                 'scales' => [
                     'y' => ['beginAtZero' => true],
@@ -497,8 +661,8 @@ class Dashboard extends Component
     {
         $labels = $this->getDateLabels();
 
-        $leadsData = $this->groupByGranularity(Lead::select('*'), 'created_at', 'count');
-        $dealsData = $this->groupByGranularity(Deal::select('*'), 'created_at', 'count');
+        $leadsData = $this->groupByGranularity(Lead::query());
+        $dealsData = $this->groupByGranularity(Deal::query());
 
         return [
             'type' => 'bar',
