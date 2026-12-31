@@ -7,6 +7,7 @@
                 {{ mb_strlen($body ?? '') }} {{ __('laravel-crm::lang.characters') }} —
                 {{ $this->segmentCount }} {{ __('laravel-crm::lang.sms_segments') }}
             </div>
+            @include('laravel-crm::livewire.sms-campaigns._unsupported-placeholders', ['class' => 'mt-3'])
         </div>
         <div class="lg:col-span-1">
             @include('laravel-crm::livewire.sms-campaigns._placeholders', ['placeholders' => $placeholders])

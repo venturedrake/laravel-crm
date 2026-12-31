@@ -1,6 +1,6 @@
 <div class="crm-content">
     {{-- HEADER --}}
-    <x-crm-header class="mb-5" progress-indicator >
+    <x-crm-header class="mb-5 wrap-anywhere" progress-indicator >
         <x-slot:title>
             {{ $purchaseOrder->title }}
             @if($purchaseOrder->sent == 1)
@@ -37,25 +37,25 @@
             @endif
         </x-slot:actions>
     </x-crm-header>
-    <div class="grid lg:grid-cols-2 gap-5 items-start">
-        <div class="grid gap-y-5">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+        <div class="grid grid-cols-1 gap-y-5 min-w-0">
             <x-mary-card title="{{ ucfirst(__('laravel-crm::lang.details')) }}" shadow separator>
                 <div class="grid gap-y-3">
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.created')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $purchaseOrder->created_at->diffForHumans() }}
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.number')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $purchaseOrder->purchase_order_id }}
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.reference')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $purchaseOrder->reference }}
                         </span>
                     </div>
@@ -63,7 +63,7 @@
                         @if($purchaseOrder->order)
                             <div class="flex flex-row gap-5">
                                 <strong>{{ ucfirst(__('laravel-crm::lang.order')) }}</strong>
-                                <span>
+                                <span class="min-w-0 wrap-anywhere">
                                     @if($purchaseOrder->order->trashed())
                                         {{ $purchaseOrder->order->order_id }} <x-mary-badge :value="__('laravel-crm::lang.deleted')" class="badge-ghost badge-sm" />
                                     @else
@@ -75,50 +75,50 @@
                     @endhasordersenabled
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucwords(__('laravel-crm::lang.issue_date')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $purchaseOrder->issue_date ? $purchaseOrder->issue_date->format(app('laravel-crm.settings')->get('date_format', 'Y-m-d')) : null }}
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucwords(__('laravel-crm::lang.delivery_date')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $purchaseOrder->delivery_date ? $purchaseOrder->delivery_date->format(app('laravel-crm.settings')->get('date_format', 'Y-m-d')) : null }}
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.terms')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $purchaseOrder->terms }}
                         </span>
                     </div>
                     @if($purchaseOrder->delivery_type == 'pickup')
                         <div class="flex flex-row gap-5">
                             <strong>{{ ucwords(__('laravel-crm::lang.delivery_type')) }}</strong>
-                            <span>{{ ucfirst(__('laravel-crm::lang.pickup')) }}</span>
+                            <span class="min-w-0 wrap-anywhere">{{ ucfirst(__('laravel-crm::lang.pickup')) }}</span>
                         </div>
                     @else
                         <div class="flex flex-row gap-5">
                             <strong>{{ ucwords(__('laravel-crm::lang.delivery_type')) }}</strong>
-                            <span>{{ ucfirst($purchaseOrder->delivery_type) }}</span>
+                            <span class="min-w-0 wrap-anywhere">{{ ucfirst($purchaseOrder->delivery_type) }}</span>
                         </div>
                         @if($purchaseOrder->address)
                             <div class="flex flex-row gap-5">
                                 <strong>{{ ucwords(__('laravel-crm::lang.delivery_contact')) }}</strong>
-                                <span>{{ $purchaseOrder->address->contact }}</span>
+                                <span class="min-w-0 wrap-anywhere">{{ $purchaseOrder->address->contact }}</span>
                             </div>
                             <div class="flex flex-row gap-5">
                                 <strong>{{ ucwords(__('laravel-crm::lang.delivery_phone')) }}</strong>
-                                <span>{{ $purchaseOrder->address->phone}}</span>
+                                <span class="min-w-0 wrap-anywhere">{{ $purchaseOrder->address->phone}}</span>
                             </div>
                             <div class="flex flex-row gap-5">
                                 <strong>{{ ucwords(__('laravel-crm::lang.delivery_address')) }}</strong>
-                                <span>{{ \VentureDrake\LaravelCrm\Http\Helpers\AddressLine\addressSingleLine($purchaseOrder->address) }}</span>
+                                <span class="min-w-0 wrap-anywhere">{{ \VentureDrake\LaravelCrm\Http\Helpers\AddressLine\addressSingleLine($purchaseOrder->address) }}</span>
                             </div>
                         @endif
                         @if($purchaseOrder->delivery_instructions)
                             <div class="flex flex-row gap-5">
                                 <strong>{{ ucwords(__('laravel-crm::lang.delivery_instructions')) }}</strong>
-                                <span>{{ $purchaseOrder->delivery_instructions }}</span>
+                                <span class="min-w-0 wrap-anywhere">{{ $purchaseOrder->delivery_instructions }}</span>
                             </div>
                         @endif
                     @endif
@@ -130,13 +130,13 @@
                 <div class="grid gap-y-5">
                     <div class="flex flex-row gap-5">
                         <x-mary-icon name="fas.user-circle" />
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                             <x-crm-record-link :record="$purchaseOrder->personWithTrashed" route="laravel-crm.people.show" :label="$purchaseOrder->personWithTrashed?->name" class="link link-hover link-primary" />
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <x-mary-icon name="fas.envelope" />
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         @if($email)
                             <a href="mailto:{{ $email->address }}">{{ $email->address }}</a> ({{ ucfirst((string) $email->type) }})
                         @endif
@@ -144,7 +144,7 @@
                     </div>
                     <div class="flex flex-row gap-5">
                         <x-mary-icon name="fas.phone" />
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         @if($phone)
                             <a href="tel:{{ $phone->number }}">{{ $phone->number }}</a> ({{ ucfirst((string) $phone->type) }})
                         @endif
@@ -156,20 +156,20 @@
                 <div class="grid gap-y-5">
                     <div class="flex flex-row gap-5">
                         <x-mary-icon name="fas.building" />
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                             <x-crm-record-link :record="$purchaseOrder->organizationWithTrashed" route="laravel-crm.organizations.show" :label="$purchaseOrder->organizationWithTrashed?->name" />
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <x-mary-icon name="fas.map-marker" />
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                             {{ ($address) ? \VentureDrake\LaravelCrm\Http\Helpers\AddressLine\addressSingleLine($address) : null }}
                         </span>
                     </div>
                 </div>
             </x-mary-card>
             <x-mary-card title="{{ ucfirst(__('laravel-crm::lang.purchase_order_lines')) }} ({{ $purchaseOrder->purchaseOrderLines->count() }})" shadow separator>
-                <div class="grid gap-y-5">
+                <div class="overflow-x-auto">
                     <table class="table">
                         <thead>
                         <tr>
@@ -244,7 +244,7 @@
                 </div>
             </x-mary-card>
         </div>
-        <div>
+        <div class="grid grid-cols-1 min-w-0">
             <livewire:crm-activity-tabs :model="$purchaseOrder" />
         </div>
     </div>

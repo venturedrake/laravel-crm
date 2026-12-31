@@ -392,6 +392,11 @@ it('seeds a coherent 2.4.0 dataset', function () {
         expect($placeholdersSeen)->toBeGreaterThan(0, "{$label} rows use placeholders");
     }
 
+    // The SMS footer has the opt-out instruction, so the text needs none (#182).
+    foreach ([SmsTemplate::class, SmsCampaign::class] as $model) {
+        expect($model::where('body', 'like', '%STOP%')->count())->toBe(0, class_basename($model).' bodies have no STOP sentence');
+    }
+
     $newsletter = EmailTemplate::where('name', 'Monthly Newsletter')->first();
     expect($newsletter)->not->toBeNull();
     expect(EmailCampaignMessage::renderPreview($newsletter->body, $newsletter->preview_text ?? ''))

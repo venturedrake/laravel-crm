@@ -1,5 +1,5 @@
 <div class="crm-content">
-    <x-crm-header :title="$feature->title" progress-indicator>
+    <x-crm-header :title="$feature->title" class="wrap-anywhere" progress-indicator>
         <x-slot:badges>
             @if($feature->status)
                 <x-mary-badge :value="$feature->status->name" class="text-white" :style="'background-color: '.($feature->status->color ?? '#6c757d')" />
@@ -28,24 +28,24 @@
         </x-slot:actions>
     </x-crm-header>
 
-    <div class="grid lg:grid-cols-2 gap-5 items-start">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
         <x-mary-card title="{{ ucfirst(__('laravel-crm::lang.details')) }}" shadow separator>
             <div class="grid gap-y-3">
                 <div class="flex flex-row gap-5">
                     <strong>{{ ucfirst(__('laravel-crm::lang.number')) }}</strong>
-                    <span>{{ $feature->feature_id }}</span>
+                    <span class="min-w-0 wrap-anywhere">{{ $feature->feature_id }}</span>
                 </div>
                 <div class="flex flex-row gap-5">
                     <strong>{{ ucfirst(__('laravel-crm::lang.created')) }}</strong>
-                    <span>{{ $feature->created_at?->diffForHumans() }}</span>
+                    <span class="min-w-0 wrap-anywhere">{{ $feature->created_at?->diffForHumans() }}</span>
                 </div>
                 <div class="flex flex-row gap-5">
                     <strong>{{ ucfirst(__('laravel-crm::lang.description')) }}</strong>
-                    <span>{{ $feature->description }}</span>
+                    <span class="min-w-0 wrap-anywhere">{{ $feature->description }}</span>
                 </div>
                 <div class="flex flex-row gap-5">
                     <strong>{{ ucfirst(__('laravel-crm::lang.created_by')) }}</strong>
-                    <span>{{ $feature->submittedBy?->name ?? '-' }}</span>
+                    <span class="min-w-0 wrap-anywhere">{{ $feature->submittedBy?->name ?? '-' }}</span>
                 </div>
             </div>
         </x-mary-card>
@@ -54,21 +54,21 @@
             <div class="grid gap-y-3">
                 <div class="flex flex-row gap-5">
                     <strong>{{ ucfirst(__('laravel-crm::lang.votes')) }}</strong>
-                    <span>{{ $feature->votes_count }}</span>
+                    <span class="min-w-0 wrap-anywhere">{{ $feature->votes_count }}</span>
                 </div>
                 <div class="flex flex-row gap-5">
                     <strong>{{ ucfirst(__('laravel-crm::lang.comments')) }}</strong>
-                    <span>{{ $feature->comments_count }}</span>
+                    <span class="min-w-0 wrap-anywhere">{{ $feature->comments_count }}</span>
                 </div>
                 <div class="flex flex-row gap-5">
                     <strong>{{ ucfirst(__('laravel-crm::lang.views')) }}</strong>
-                    <span>{{ $feature->views_count }}</span>
+                    <span class="min-w-0 wrap-anywhere">{{ $feature->views_count }}</span>
                 </div>
             </div>
         </x-mary-card>
     </div>
 
-    <div class="grid lg:grid-cols-2 gap-5 items-start mt-5">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start mt-5">
         <x-mary-card shadow title="{{ ucfirst(__('laravel-crm::lang.votes_over_time')) }}">
             <x-slot:menu>
                 <select wire:model.live="chartPeriod" class="select select-primary select-sm font-normal">

@@ -5,7 +5,7 @@
         $balanceDueCents = $invoice->fully_paid_at ? 0 : max(0, (int) $invoice->getRawOriginal('total') - $paidCents);
     @endphp
     {{-- HEADER --}}
-    <x-crm-header class="mb-5" progress-indicator >
+    <x-crm-header class="mb-5 wrap-anywhere" progress-indicator >
         <x-slot:title>
             {{ $invoice->title }}
             @if($invoice->sent == 1)
@@ -98,43 +98,43 @@
             @endif
         </x-slot:actions>
     </x-crm-header>
-    <div class="grid lg:grid-cols-2 gap-5 items-start">
-        <div class="grid gap-y-5">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+        <div class="grid grid-cols-1 gap-y-5 min-w-0">
             <x-mary-card title="{{ ucfirst(__('laravel-crm::lang.details')) }}" shadow separator>
                 <div class="grid gap-y-3">
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.created')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $invoice->created_at->diffForHumans() }}
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.number')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $invoice->invoice_id }}
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.reference')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $invoice->reference }}
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucwords(__('laravel-crm::lang.issue_date')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $invoice->issue_date ? $invoice->issue_date->format(app('laravel-crm.settings')->get('date_format', 'Y-m-d')) : null }}
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucwords(__('laravel-crm::lang.due_date')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $invoice->due_date ? $invoice->due_date->format(app('laravel-crm.settings')->get('date_format', 'Y-m-d')) : null }}
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.terms')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $invoice->terms }}
                         </span>
                     </div>
@@ -146,13 +146,13 @@
                 <div class="grid gap-y-5">
                     <div class="flex flex-row gap-5">
                         <x-mary-icon name="fas.user-circle" />
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                             <x-crm-record-link :record="$invoice->personWithTrashed" route="laravel-crm.people.show" :label="$invoice->personWithTrashed?->name" class="link link-hover link-primary" />
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <x-mary-icon name="fas.envelope" />
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         @if($email)
                             <a href="mailto:{{ $email->address }}">{{ $email->address }}</a> ({{ ucfirst((string) $email->type) }})
                         @endif
@@ -160,7 +160,7 @@
                     </div>
                     <div class="flex flex-row gap-5">
                         <x-mary-icon name="fas.phone" />
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         @if($phone)
                             <a href="tel:{{ $phone->number }}">{{ $phone->number }}</a> ({{ ucfirst((string) $phone->type) }})
                         @endif
@@ -172,20 +172,20 @@
                 <div class="grid gap-y-5">
                     <div class="flex flex-row gap-5">
                         <x-mary-icon name="fas.building" />
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                             <x-crm-record-link :record="$invoice->organizationWithTrashed" route="laravel-crm.organizations.show" :label="$invoice->organizationWithTrashed?->name" />
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <x-mary-icon name="fas.map-marker" />
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                             {{ ($address) ? \VentureDrake\LaravelCrm\Http\Helpers\AddressLine\addressSingleLine($address) : null }}
                         </span>
                     </div>
                 </div>
             </x-mary-card>
             <x-mary-card title="{{ ucfirst(__('laravel-crm::lang.invoice_lines')) }} ({{ $invoice->invoiceLines->count() }})" shadow separator>
-                <div class="grid gap-y-5">
+                <div class="overflow-x-auto">
                     <table class="table">
                         <thead>
                         <tr>
@@ -272,7 +272,7 @@
                 </div>
             </x-mary-card>
         </div>
-        <div>
+        <div class="grid grid-cols-1 min-w-0">
             <livewire:crm-activity-tabs :model="$invoice" />
         </div>
     </div>

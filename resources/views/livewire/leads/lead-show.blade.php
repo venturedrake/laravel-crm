@@ -1,6 +1,6 @@
 <div class="crm-content">
     {{-- HEADER --}}
-    <x-crm-header :title="$lead->title" class="mb-5" progress-indicator >
+    <x-crm-header :title="$lead->title" class="mb-5 wrap-anywhere" progress-indicator >
         {{-- BADGES --}}
         <x-slot:badges>
             @if($lead->pipelineStage)
@@ -37,43 +37,43 @@
             @endcan
         </x-slot:actions>
     </x-crm-header>
-    <div class="grid lg:grid-cols-2 gap-5 items-start">
-        <div class="grid gap-y-5">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+        <div class="grid grid-cols-1 gap-y-5 min-w-0">
             <x-mary-card title="{{ ucfirst(__('laravel-crm::lang.details')) }}" shadow separator>
                 <div class="grid gap-y-3">
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.created')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $lead->created_at->diffForHumans() }}
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.number')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $lead->lead_id }}
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.value')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                        {{ crm_money($lead->amount, $lead->currency) }}
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.description')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $lead->description }}
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.lead_source')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $lead->leadSource->name ?? '-' }}
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.labels')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         @foreach($lead->labels as $label)
                             <x-mary-badge :value="$label->name" class="badge-sm text-white" :style="'border-color: #'.$label->hex.'; background-color: #'.$label->hex" />
                         @endforeach
@@ -81,7 +81,7 @@
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.owner')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         @if( $lead->ownerUser)<a href="{{ route('laravel-crm.users.show', $lead->ownerUser) }}" class="link link-hover link-primary">{{ $lead->ownerUser->name ?? null }}</a> @else  {{ ucfirst(__('laravel-crm::lang.unallocated')) }} @endif
                         </span>
                     </div>
@@ -93,13 +93,13 @@
                 <div class="grid gap-y-5">
                     <div class="flex flex-row gap-5">
                         <x-mary-icon name="fas.user-circle" />
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         <x-crm-record-link :record="$lead->personWithTrashed" route="laravel-crm.people.show" :label="$lead->personWithTrashed?->name" class="link link-hover link-primary" />
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <x-mary-icon name="fas.envelope" />
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         @if($email)
                         <a href="mailto:{{ $email->address }}">{{ $email->address }}</a> ({{ ucfirst((string) $email->type) }})
                         @endif
@@ -107,7 +107,7 @@
                     </div>
                     <div class="flex flex-row gap-5">
                         <x-mary-icon name="fas.phone" />
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         @if($phone)
                         <a href="tel:{{ $phone->number }}">{{ $phone->number }}</a> ({{ ucfirst((string) $phone->type) }})
                         @endif
@@ -119,20 +119,20 @@
                 <div class="grid gap-y-5">
                     <div class="flex flex-row gap-5">
                         <x-mary-icon name="fas.building" />
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         <x-crm-record-link :record="$lead->organizationWithTrashed" route="laravel-crm.organizations.show" :label="$lead->organizationWithTrashed?->name" />
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <x-mary-icon name="fas.map-marker" />
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ ($address) ? \VentureDrake\LaravelCrm\Http\Helpers\AddressLine\addressSingleLine($address) : null }}
                         </span>
                     </div>
                 </div>
             </x-mary-card>
         </div>
-        <div>
+        <div class="grid grid-cols-1 min-w-0">
             <livewire:crm-activity-tabs :model="$lead" />
         </div>
     </div>

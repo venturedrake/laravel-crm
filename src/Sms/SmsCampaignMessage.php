@@ -7,6 +7,19 @@ use VentureDrake\LaravelCrm\Support\CampaignClickLink;
 
 class SmsCampaignMessage
 {
+    /**
+     * An opt-out sentence that an author may have typed, such as "Reply STOP to
+     * unsubscribe from these messages". The footer replaces it. A wording that is
+     * not listed here is kept, because STOP may mean something else in it:
+     * "Reply STOP to cancel your appointment". A line break ends the sentence,
+     * unless the next line goes on in lower case.
+     */
+    private const OPT_OUT_SENTENCE = '(?:reply|text|send)\h+["\'“”‘’(\[]?stop["\'“”‘’)\]]?'
+        .'(?:\h+to\h+(?:unsubscribe|opt[\h-]?out|stop)'
+        .'(?:\h+(?:(?:from|of|receiving|getting)\h+)*(?:(?:all|any|our|these|this|further|future|more|marketing|promotional|sms|text)\h+)*(?:messages?|msgs?|texts?|sms|alerts?|updates?|list))?'
+        .'(?:\h+(?:at\h+)?any\h?time)?)?'
+        .'\h*(?:[.!]+(?=\s|\z)|(?=\R(?!\h*(?-i:\p{Ll}))|\z))';
+
     public static function availablePlaceholders(): array
     {
         return [
@@ -20,7 +33,7 @@ class SmsCampaignMessage
     /**
      * Build the final SMS body that will be sent to the recipient — with
      * placeholders substituted, links rewritten through the click-tracker,
-     * and an unsubscribe URL appended.
+     * and the opt-out instruction with an unsubscribe URL appended.
      */
     public static function renderBody(SmsCampaignRecipient $recipient): string
     {
@@ -34,12 +47,12 @@ class SmsCampaignMessage
             'company_name' => config('app.name'),
         ];
 
-        $body = self::substitute($campaign->body ?? '', $data);
-        $body = self::rewriteLinks($body, $recipient->tracking_token);
-
-        $unsubscribeUrl = route('laravel-crm.sms-tracking.unsubscribe', ['token' => $recipient->tracking_token]);
-
-        return rtrim($body)."\nReply STOP to opt out or visit ".$unsubscribeUrl;
+        return self::compose(
+            $campaign->body ?? '',
+            $data,
+            route('laravel-crm.sms-tracking.unsubscribe', ['token' => $recipient->tracking_token]),
+            $recipient->tracking_token,
+        );
     }
 
     /**
@@ -47,14 +60,25 @@ class SmsCampaignMessage
      */
     public static function renderPreview(string $body): string
     {
-        $sample = [
-            'first_name' => 'Jane',
-            'last_name' => 'Smith',
-            'full_name' => 'Jane Smith',
-            'company_name' => config('app.name'),
-        ];
+        return self::compose($body, self::sampleData(), 'https://example.com/unsubscribe');
+    }
 
-        return rtrim(self::substitute($body, $sample))."\nReply STOP to opt out or visit https://example.com/unsubscribe";
+    /**
+     * Placeholders in the body, as written, that will not be replaced and so
+     * reach the recipient literally. Includes near misses such as
+     * `{{ order.id }}` and `{First_Name}`.
+     *
+     * @return list<string>
+     */
+    public static function unsupportedPlaceholders(string $body): array
+    {
+        // A line break cannot be part of a placeholder, so what surrounds a
+        // supported one never joins up into a token the author did not write.
+        $remaining = self::substitute($body, array_fill_keys(array_keys(self::availablePlaceholders()), "\n"));
+
+        preg_match_all('/\{\{[^{}\r\n]*\w[^{}\r\n]*\}\}|\{[^{}\r\n]*\w[^{}\r\n]*\}/u', $remaining, $matches);
+
+        return array_values(array_unique($matches[0] ?? []));
     }
 
     /**
@@ -85,18 +109,76 @@ class SmsCampaignMessage
 
     /**
      * Build a representative version of the SMS body the recipient will see —
-     * with links rewritten through a stub tracking URL and the unsubscribe
-     * footer appended — so segment counting matches what is actually sent.
+     * with sample recipient data, links rewritten through a stub tracking URL and
+     * the unsubscribe footer appended — so segment counting matches what is sent.
      */
     private static function estimateRenderedBody(string $body): string
     {
         $stubToken = str_repeat('x', 40);
 
-        $rewritten = self::rewriteLinks($body, $stubToken);
+        return self::compose(
+            $body,
+            self::sampleData(),
+            route('laravel-crm.sms-tracking.unsubscribe', ['token' => $stubToken]),
+            $stubToken,
+        );
+    }
 
-        $unsubscribeUrl = route('laravel-crm.sms-tracking.unsubscribe', ['token' => $stubToken]);
+    /** Stand-in recipient for the preview and the segment estimate. */
+    private static function sampleData(): array
+    {
+        return [
+            'first_name' => 'Jane',
+            'last_name' => 'Smith',
+            'full_name' => 'Jane Smith',
+            'company_name' => config('app.name'),
+        ];
+    }
 
-        return rtrim($rewritten)."\nReply STOP to opt out or visit ".$unsubscribeUrl;
+    /**
+     * The one place a message is put together, so that the preview, the segment
+     * count and the sent text cannot differ. Links are only rewritten when there
+     * is a token to track them with.
+     */
+    private static function compose(string $body, array $data, string $unsubscribeUrl, ?string $token = null): string
+    {
+        // Before substitution, so that a contact's name is never taken for an
+        // opt-out sentence.
+        $body = self::substitute(self::withoutOptOut($body), $data);
+
+        if ($token !== null) {
+            $body = self::rewriteLinks($body, $token);
+        }
+
+        $body = rtrim($body);
+
+        return ($body === '' ? '' : $body."\n").'Reply STOP to opt out or visit '.$unsubscribeUrl;
+    }
+
+    /**
+     * Remove the author's own opt-out sentence, because the footer has one.
+     */
+    private static function withoutOptOut(string $body): string
+    {
+        $sentence = self::OPT_OUT_SENTENCE;
+
+        // At the start of the body or after a finished sentence, a bare "Reply
+        // STOP." is an opt-out too. After a question, an emoji or a line without
+        // a full stop it may answer what comes before it ("To cancel your
+        // booking:"), so there the sentence has to say what it is for. The first
+        // alternative skips a list number, "2. Reply STOP to opt out", because
+        // its full stop ends no sentence and the number would be left behind.
+        $stripped = preg_replace_callback(
+            '/(?:(?m:^)\h*|(?<=[.!?…]\h))\d{1,2}\.\h+(*SKIP)(*FAIL)'
+            .'|(?<lead>\A\s*|(?<=[.!…]|[.!…][)"\'”’])\s+|(?:\h*\R\s*|(?<=[?]|\p{So}|\x{FE0F})\s+)(?=\w+\h+\S+\h+to\h))'
+            .'(?:'.$sentence.'(?<trail>\s*))+/iu',
+            // Keep the wider of the gaps on either side, so paragraphs stay apart.
+            fn ($m) => substr_count($m['lead'], "\n") >= substr_count($m['trail'], "\n") ? $m['lead'] : $m['trail'],
+            $body
+        );
+
+        // Null when the body is not valid UTF-8.
+        return $stripped === null || $stripped === $body ? $body : trim($stripped);
     }
 
     private static function substitute(string $text, array $data): string

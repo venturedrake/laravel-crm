@@ -3975,19 +3975,19 @@ class LaravelCrmSampleDataSeeder extends Seeder
         $templateDefinitions = [
             [
                 'name' => 'Appointment Reminder SMS',
-                'body' => 'Hi {first_name}, this is a reminder about your appointment tomorrow. Reply STOP to unsubscribe.',
+                'body' => 'Hi {first_name}, this is a reminder about your appointment tomorrow.',
             ],
             [
                 'name' => 'Flash Sale Alert',
-                'body' => '🔥 Flash Sale! 20% off today only. Visit our site now. Reply STOP to unsubscribe.',
+                'body' => '🔥 Flash Sale! 20% off today only. Visit our site now.',
             ],
             [
                 'name' => 'Delivery Notification',
-                'body' => 'Hi {first_name}, your recent order has been dispatched and is on its way. Reply STOP to unsubscribe.',
+                'body' => 'Hi {first_name}, your recent order has been dispatched and is on its way.',
             ],
             [
                 'name' => 'Re-engagement SMS',
-                'body' => 'Hi {first_name}, we haven\'t heard from you in a while. Come back and see what\'s new! Reply STOP to opt out.',
+                'body' => 'Hi {first_name}, we haven\'t heard from you in a while. Come back and see what\'s new!',
             ],
         ];
 
