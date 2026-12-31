@@ -5,6 +5,7 @@ use VentureDrake\LaravelCrm\Mail\EmailCampaignMessage;
 use VentureDrake\LaravelCrm\Models\EmailCampaign;
 use VentureDrake\LaravelCrm\Models\EmailCampaignRecipient;
 use VentureDrake\LaravelCrm\Models\Person;
+use VentureDrake\LaravelCrm\Models\SmsCampaign;
 use VentureDrake\LaravelCrm\Sms\SmsCampaignMessage;
 
 /*
@@ -89,3 +90,26 @@ it('substitutes double-brace placeholders in the sms preview', function () {
     expect(SmsCampaignMessage::renderPreview('Hi {{first_name}}'))->toStartWith('Hi Jane')
         ->and(SmsCampaignMessage::renderPreview('Hi {first_name}'))->toStartWith('Hi Jane');
 });
+
+it('does not repeat a STOP instruction that the sms body already has', function (string $body) {
+    expect(SmsCampaignMessage::renderPreview($body))
+        ->toBe($body."\nUnsubscribe: https://example.com/unsubscribe");
+
+    $campaign = SmsCampaign::create(['name' => 'Offers', 'body' => $body]);
+    $sent = SmsCampaignMessage::renderBody($campaign->recipients()->create([]));
+
+    expect(substr_count($sent, 'STOP'))->toBe(1)
+        ->and($sent)->toStartWith($body."\nUnsubscribe: http");
+})->with([
+    'Sale today. Reply STOP to unsubscribe.',
+    'Sale today. Reply STOP to opt out.',
+    'Sale today. Text "STOP" to opt out.',
+]);
+
+it('adds the STOP instruction to an sms body without one', function (string $body) {
+    expect(SmsCampaignMessage::renderPreview($body))
+        ->toBe($body."\nReply STOP to opt out or visit https://example.com/unsubscribe");
+})->with([
+    'Sale today.',
+    'Stop by our shop today.',
+]);

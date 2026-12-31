@@ -39,7 +39,7 @@ class SmsCampaignMessage
 
         $unsubscribeUrl = route('laravel-crm.sms-tracking.unsubscribe', ['token' => $recipient->tracking_token]);
 
-        return rtrim($body)."\nReply STOP to opt out or visit ".$unsubscribeUrl;
+        return self::appendOptOut($body, $unsubscribeUrl);
     }
 
     /**
@@ -54,7 +54,7 @@ class SmsCampaignMessage
             'company_name' => config('app.name'),
         ];
 
-        return rtrim(self::substitute($body, $sample))."\nReply STOP to opt out or visit https://example.com/unsubscribe";
+        return self::appendOptOut(self::substitute($body, $sample), 'https://example.com/unsubscribe');
     }
 
     /**
@@ -96,7 +96,18 @@ class SmsCampaignMessage
 
         $unsubscribeUrl = route('laravel-crm.sms-tracking.unsubscribe', ['token' => $stubToken]);
 
-        return rtrim($rewritten)."\nReply STOP to opt out or visit ".$unsubscribeUrl;
+        return self::appendOptOut($rewritten, $unsubscribeUrl);
+    }
+
+    /**
+     * Append the unsubscribe link. The STOP instruction is left out when the
+     * body already has one, so the recipient doesn't read it twice.
+     */
+    private static function appendOptOut(string $body, string $unsubscribeUrl): string
+    {
+        $hasStopInstruction = preg_match('/\b(?:reply|text|send)\s+["\']?STOP\b/i', $body) === 1;
+
+        return rtrim($body)."\n".($hasStopInstruction ? 'Unsubscribe: ' : 'Reply STOP to opt out or visit ').$unsubscribeUrl;
     }
 
     private static function substitute(string $text, array $data): string

@@ -913,6 +913,7 @@ return [
     'unsubscribe' => 'unsubscribe',
     'available_placeholders' => 'available placeholders',
     'placeholders_hint' => 'Click to copy. Insert into the subject or body and they will be replaced when the email is sent.',
+    'sms_placeholders_hint' => 'Click to copy. Insert into the message and they will be replaced when the SMS is sent.',
     'placeholder_copied' => 'copied',
     'send_now' => 'send now',
     'schedule_send' => 'schedule send',
