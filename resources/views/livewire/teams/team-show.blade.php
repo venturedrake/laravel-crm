@@ -31,7 +31,7 @@
                         <span>{{ $team->created_at->diffForHumans() }}</span>
                     </div>
                     <div class="flex flex-row gap-5">
-                        <strong>{{ ucfirst(__('laravel-crm::lang.created')) }}</strong>
+                        <strong>{{ ucfirst(__('laravel-crm::lang.updated')) }}</strong>
                         <span>{{ $team->updated_at->diffForHumans() }}</span>
                     </div>
                 </div>
