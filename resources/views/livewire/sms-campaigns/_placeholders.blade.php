@@ -4,7 +4,7 @@
     <div class="card bg-base-100 border border-base-300">
         <div class="card-body p-3">
             <div class="text-xs text-base-content/60 mb-2">
-                {{ __('laravel-crm::lang.placeholders_hint') }}
+                {{ __('laravel-crm::lang.sms_placeholders_hint') }}
             </div>
             <ul class="space-y-1">
                 @foreach($placeholders as $key => $description)

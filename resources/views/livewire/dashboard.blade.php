@@ -20,7 +20,7 @@
     </x-mary-header>
 
     {{-- KPI STATS ROW 1 --}}
-    <div class="grid lg:grid-cols-4 gap-4 mb-6">
+    <div class="grid grid-cols-1 lg:grid-cols-4 gap-4 mb-6">
         @hasleadsenabled
             <x-mary-stat
                 title="{{ ucfirst(__('laravel-crm::lang.new_leads')) }}"
@@ -35,70 +35,88 @@
         @hasdealsenabled
             <x-mary-stat
                 title="{{ ucfirst(__('laravel-crm::lang.pipeline')) }} {{ __('laravel-crm::lang.value') }}"
-                value="{{ crm_money($this->openDealsValue, $this->getCurrency()) }}"
                 icon="o-chart-bar"
                 color="text-secondary"
                 description="{{ $this->openDealsCount }} {{ __('laravel-crm::lang.open') }} {{ strtolower(__('laravel-crm::lang.deals')) }}"
                 class="shadow-sm"
-            />
+            >
+                @foreach($this->openDealsTotals as $currency => $total)
+                    <div>{{ $this->formatTotal($total, $currency) }}</div>
+                @endforeach
+            </x-mary-stat>
         @endhasdealsenabled
 
         @hasdealsenabled
             <x-mary-stat
                 title="{{ ucfirst(__('laravel-crm::lang.deals')) }} {{ ucfirst(__('laravel-crm::lang.won')) }}"
-                value="{{ crm_money($this->wonDealsValue, $this->getCurrency()) }}"
                 icon="o-trophy"
                 color="text-success"
                 description="{{ $this->wonDealsCount }} {{ strtolower(__('laravel-crm::lang.deals')) }} {{ strtolower(__('laravel-crm::lang.won')) }}"
                 class="shadow-sm"
-            />
+            >
+                @foreach($this->wonDealsTotals as $currency => $total)
+                    <div>{{ $this->formatTotal($total, $currency) }}</div>
+                @endforeach
+            </x-mary-stat>
         @endhasdealsenabled
 
         @hasinvoicesenabled
             <x-mary-stat
                 title="{{ ucfirst(__('laravel-crm::lang.outstanding')) }}"
-                value="{{ crm_money($this->invoicesOutstandingValue, $this->getCurrency()) }}"
                 icon="o-clock"
                 color="text-warning"
                 description="{{ $this->invoicesOutstandingCount }} {{ strtolower(__('laravel-crm::lang.unpaid')) }} {{ strtolower(__('laravel-crm::lang.invoices')) }}"
                 class="shadow-sm"
-            />
+            >
+                @foreach($this->invoicesOutstandingTotals as $currency => $total)
+                    <div>{{ $this->formatTotal($total, $currency) }}</div>
+                @endforeach
+            </x-mary-stat>
         @endhasinvoicesenabled
     </div>
 
     {{-- KPI STATS ROW 2 --}}
-    <div class="grid lg:grid-cols-4 gap-4 mb-6">
+    <div class="grid grid-cols-1 lg:grid-cols-4 gap-4 mb-6">
         @hasinvoicesenabled
             <x-mary-stat
                 title="{{ ucfirst(__('laravel-crm::lang.invoices')) }} {{ ucfirst(__('laravel-crm::lang.paid')) }}"
-                value="{{ crm_money($this->invoicesPaidValue, $this->getCurrency()) }}"
                 icon="o-banknotes"
                 color="text-success"
                 description="{{ $this->invoicesPaidCount }} {{ strtolower(__('laravel-crm::lang.invoices')) }}"
                 class="shadow-sm"
-            />
+            >
+                @foreach($this->invoicesPaidTotals as $currency => $total)
+                    <div>{{ $this->formatTotal($total, $currency) }}</div>
+                @endforeach
+            </x-mary-stat>
         @endhasinvoicesenabled
 
         @hasquotesenabled
             <x-mary-stat
                 title="{{ ucfirst(__('laravel-crm::lang.quotes')) }}"
-                value="{{ $this->quotesCount }}"
                 icon="o-document-text"
                 color="text-primary"
-                description="{{ crm_money($this->quotesValue, $this->getCurrency()) }} {{ strtolower(__('laravel-crm::lang.total')) }}"
                 class="shadow-sm"
-            />
+            >
+                {{ $this->quotesCount }}
+                @foreach($this->quotesTotals as $currency => $total)
+                    <div class="stat-desc font-normal">{{ $this->formatTotal($total, $currency) }} {{ strtolower(__('laravel-crm::lang.total')) }}</div>
+                @endforeach
+            </x-mary-stat>
         @endhasquotesenabled
 
         @hasordersenabled
             <x-mary-stat
                 title="{{ ucfirst(__('laravel-crm::lang.orders')) }}"
-                value="{{ $this->ordersCount }}"
                 icon="o-shopping-cart"
                 color="text-accent"
-                description="{{ crm_money($this->ordersValue, $this->getCurrency()) }} {{ strtolower(__('laravel-crm::lang.total')) }}"
                 class="shadow-sm"
-            />
+            >
+                {{ $this->ordersCount }}
+                @foreach($this->ordersTotals as $currency => $total)
+                    <div class="stat-desc font-normal">{{ $this->formatTotal($total, $currency) }} {{ strtolower(__('laravel-crm::lang.total')) }}</div>
+                @endforeach
+            </x-mary-stat>
         @endhasordersenabled
 
         <x-mary-stat
@@ -112,7 +130,7 @@
     </div>
 
     {{-- CHARTS ROW 1: Revenue + Pipeline --}}
-    <div class="grid lg:grid-cols-2 gap-6 mb-6">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
         @hasinvoicesenabled
             <x-mary-card title="{{ ucfirst(__('laravel-crm::lang.revenue')) }}" shadow separator>
                 <div class="h-72">
@@ -131,7 +149,7 @@
     </div>
 
     {{-- CHARTS ROW 2: Leads vs Deals + Deal Status --}}
-    <div class="grid lg:grid-cols-2 gap-6 mb-6">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
         @hasleadsenabled
             <x-mary-card title="{{ ucfirst(__('laravel-crm::lang.leads')) }} vs {{ ucfirst(__('laravel-crm::lang.deals')) }}" shadow separator>
                 <div class="h-72">
@@ -150,7 +168,7 @@
     </div>
 
     {{-- BOTTOM ROW: Tasks + Activity --}}
-    <div class="grid lg:grid-cols-2 gap-6">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {{-- Upcoming Tasks --}}
         <x-mary-card title="{{ ucfirst(__('laravel-crm::lang.upcoming')) }} {{ ucfirst(__('laravel-crm::lang.tasks')) }}" shadow separator>
             @if($this->overdueTasksCount > 0)
@@ -160,11 +178,11 @@
             @endif
 
             @forelse($this->upcomingTasks as $task)
-                <div class="flex items-center justify-between py-3 {{ !$loop->last ? 'border-b border-base-200' : '' }}">
-                    <div class="flex items-center gap-3">
-                        <x-mary-icon name="o-clipboard-document-check" class="w-5 h-5 text-primary" />
-                        <div>
-                            <div class="font-medium text-sm">{{ $task->name }}</div>
+                <div class="flex items-center justify-between gap-3 py-3 {{ !$loop->last ? 'border-b border-base-200' : '' }}">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <x-mary-icon name="o-clipboard-document-check" class="w-5 h-5 text-primary shrink-0" />
+                        <div class="min-w-0">
+                            <div class="font-medium text-sm wrap-anywhere">{{ $task->name }}</div>
                             @if($task->taskable)
                                 <div class="text-xs text-base-content/50">
                                     {{ class_basename($task->taskable_type) }}
@@ -172,7 +190,7 @@
                             @endif
                         </div>
                     </div>
-                    <div class="text-xs text-base-content/60">
+                    <div class="text-xs text-base-content/60 shrink-0">
                         {{ $task->due_at ? $task->due_at->diffForHumans() : '' }}
                     </div>
                 </div>
@@ -203,7 +221,7 @@
                     @endphp
                     <x-mary-icon name="{{ $activityIcon }}" class="w-5 h-5 text-base-content/40 mt-0.5 shrink-0" />
                     <div class="min-w-0 flex-1">
-                        <div class="text-sm">
+                        <div class="text-sm wrap-anywhere">
                             <span class="font-medium">
                                 @if($activity->causeable)
                                     {{ $activity->causeable->name ?? 'User' }}

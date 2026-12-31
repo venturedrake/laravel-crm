@@ -53,7 +53,7 @@ class Header extends MaryHeader
                             </div>
                         @endif
 
-                        <div @class(["flex items-center gap-1", is_string($actions) ? '' : $actions?->attributes->get('class') ]) >
+                        <div @class(["flex flex-wrap items-center gap-1", is_string($actions) ? '' : $actions?->attributes->get('class') ]) >
                             {{ $actions}}
                         </div>
                     </div>

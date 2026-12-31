@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
+use ReflectionProperty;
 use Spatie\Permission\PermissionRegistrar;
 use VentureDrake\LaravelCrm\LaravelCrmServiceProvider;
 use VentureDrake\LaravelCrm\Models\Role;
@@ -37,6 +38,23 @@ abstract class UpdateTestCase extends ScratchDatabasePathTestCase
 
     /** @var array<string, string> The publish map of a host with nothing published. */
     private array $mintedMap = [];
+
+    protected function setUp(): void
+    {
+        $this->forgetGuardableColumns();
+
+        parent::setUp();
+    }
+
+    /**
+     * Eloquent keeps the columns of a guarded model's table for the whole
+     * process, and leaves others out of a create() without a word. The roles
+     * table has a team column in some tests and not in others.
+     */
+    public function forgetGuardableColumns(): void
+    {
+        (new ReflectionProperty(Model::class, 'guardableColumns'))->setValue(null, []);
+    }
 
     protected function defineDatabaseMigrations(): void
     {

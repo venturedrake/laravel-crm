@@ -54,6 +54,42 @@ class Money
     }
 
     /**
+     * Whether an amount is one the currency can hold: 18.49 is not an amount
+     * of yen. A line's unit price has to be, or the price stored and the
+     * amount charged for it cannot agree.
+     *
+     * Only a currency with fewer than 2 decimals refuses anything. A blank
+     * amount or currency has nothing to check, so it passes. So does one too
+     * large to be stored: it has no fraction, and as an integer it would be an
+     * error in PHP 8.5, where the caller expects an answer.
+     */
+    public static function fitsCurrency($value, ?string $currency): bool
+    {
+        if ($currency === null || $currency === '' || self::storedStep($currency) === 1) {
+            return true;
+        }
+
+        if (abs(self::toFloat($value)) * 100 >= PHP_INT_MAX) {
+            return true;
+        }
+
+        return self::toInteger($value, $currency) === self::toInteger($value);
+    }
+
+    /**
+     * Whether two currency codes are the same currency. A blank one is a
+     * record saved without its currency, which says nothing of a change, so
+     * it counts as the same.
+     */
+    public static function sameCurrency(?string $a, ?string $b): bool
+    {
+        $a = strtoupper(trim((string) $a));
+        $b = strtoupper(trim((string) $b));
+
+        return $a === '' || $b === '' || $a === $b;
+    }
+
+    /**
      * The number of decimals (ISO 4217 minor units) a currency has: 0 for
      * JPY, 2 for USD, 3 for KWD. Defaults to the CRM currency, and falls back
      * to 2 for a code the currency list does not know.

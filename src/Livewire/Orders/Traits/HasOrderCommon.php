@@ -5,11 +5,13 @@ namespace VentureDrake\LaravelCrm\Livewire\Orders\Traits;
 use Mary\Traits\Toast;
 use VentureDrake\LaravelCrm\Http\Rules\ContactEmail;
 use VentureDrake\LaravelCrm\Http\Rules\PhoneNumber;
+use VentureDrake\LaravelCrm\Livewire\Traits\HasLineItemPriceRules;
 use VentureDrake\LaravelCrm\Livewire\Traits\HasLineItemQuantityRules;
 use VentureDrake\LaravelCrm\Livewire\Traits\HasPdfTemplate;
 use VentureDrake\LaravelCrm\Livewire\Traits\SavesWithModelProducts;
 use VentureDrake\LaravelCrm\Models\Order;
 use VentureDrake\LaravelCrm\Models\Pipeline;
+use VentureDrake\LaravelCrm\Models\Quote;
 use VentureDrake\LaravelCrm\Services\OrderService;
 use VentureDrake\LaravelCrm\Services\OrganizationService;
 use VentureDrake\LaravelCrm\Services\PersonService;
@@ -19,6 +21,7 @@ use VentureDrake\LaravelCrm\Traits\HasCustomFormFields;
 trait HasOrderCommon
 {
     use HasCustomFormFields;
+    use HasLineItemPriceRules;
     use HasLineItemQuantityRules;
     use HasPdfTemplate;
     use SavesWithModelProducts;
@@ -133,6 +136,11 @@ trait HasOrderCommon
         return FormOptions::for('orders');
     }
 
+    protected function lineItemPriceSource(): ?Quote
+    {
+        return $this->fromModel instanceof Quote ? $this->fromModel : null;
+    }
+
     protected function rules()
     {
         $form = $this->orderForm();
@@ -148,6 +156,7 @@ trait HasOrderCommon
         ],
             $form->allowsUnallocatedOwner() ? [] : ['user_owner_id' => 'required|not_in:0'],
             $this->lineItemQuantityRules(),
+            $this->lineItemPriceRules(),
             $this->pdfTemplateRules(),
             $form->shows('custom_fields') ? $this->customFieldRules() : []
         );

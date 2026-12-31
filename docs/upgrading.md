@@ -763,6 +763,82 @@ some of its permissions. **`laravelcrm:consolidate-roles` lists such roles as ke
 lack.** If the team did not choose that, reset the role in the CRM: see
 [Copies that are kept](#copies-that-are-kept).
 
+### Dashboard totals per currency
+
+The dashboard added up amounts in every currency and showed the result in the CRM currency, so a ¥495
+quote counted as $495.00. It now shows a separate total for each currency, the CRM currency first, and
+the Revenue and Deals Pipeline charts have a series for each (#176). **If you use more than one currency,
+the figure in the CRM currency goes down**, because the other currencies are no longer in it. If you use
+only the CRM currency, nothing changes.
+
+- **Nothing is converted.** The CRM has no exchange rates.
+- **Re-publish `livewire/dashboard.blade.php`** if you have published it. An old copy keeps working, but
+  shows only the amounts in the CRM currency and leaves out the others. The counts beside them still
+  include every currency.
+- **If your own code extends the `Dashboard` component**, properties such as `quotesValue` now hold the
+  CRM currency's amount only. The new ones, such as `quotesTotals`, hold `[currency => amount x 100]`.
+  `groupByGranularity()` now only counts records; use `sumByGranularity()` for amounts.
+
+### Unit prices in currencies without decimals
+
+In a currency like JPY, a line's unit price now has to be a whole amount (#177). A price such as 18.49
+was charged as ¥18 but stored as typed, so the quote no longer matched its own lines and lost its Send,
+Accept and Reject buttons. **USD, EUR, KWD and other currencies with decimals are not affected.**
+
+- **Quotes that were stuck work again after the update.** No records are changed.
+- **The quote, order, invoice and purchase order forms refuse a fraction** with an error on the line,
+  also when you change the currency of a document that has prices with cents. Prices filled in from a
+  product are rounded, so a product priced only at $18.49 fills in ¥18.
+- **An older line opens at the rounded price, and its amount is worked out again.** 25 at ¥18.49 opens as
+  25 at ¥18, ¥450, even if it was stored as ¥462. Check the total before you save. Nothing changes if
+  you do not.
+- **An order made from a quote keeps the quote's price and amount**, to the whole yen shown. If you edit
+  that order later, it is an older line like any other and is worked out again.
+- **An invoice is billed at the rounded price, as in 2.7.9.** One made from an older order of 25 at ¥18.49
+  is ¥450, even if the order was stored as ¥462. An unpaid invoice stored at more than that, by 2.7.8 or
+  earlier, becomes ¥450 when you save an edit to it. The lines of a paid invoice keep their amounts.
+- **A new order made from a quote, or a new invoice made from an order, may refuse a change of currency.**
+  Its prices cannot be edited while you create it, so if they have cents and you change USD to JPY, it
+  cannot be saved until you change the currency back.
+- **API clients: a fractional `unit_price` gets a `422`** on `line_items.N.unit_price` for quotes, orders
+  and invoices. That includes a client that reads an older line at 18.49 and sends it back in a `PUT`:
+  it has to send 18, and for a quote or order the `amount` that goes with it (450 for 25). With the old
+  amount the quote no longer matches its lines, and loses Send, Accept and Reject.
+- **Product prices and deal lines can still hold a fraction.** It is rounded when it reaches one of the
+  four documents.
+
+### SMS opt-out text and unsupported placeholders
+
+Every campaign SMS ends with "Reply STOP to opt out or visit" and an unsubscribe link. If the message has
+a STOP sentence of its own, such as "Reply STOP to unsubscribe.", that sentence is now left out when the
+message is put together (#182). This also applies to campaigns that are already scheduled. The stored text
+does not change. A wording that the CRM does not recognise is kept, so check the preview if you wrote your
+own.
+
+**Correct old sample templates by hand.** `laravelcrm:sample-data` before 2.7.0 made SMS templates with
+placeholders that the CRM has never replaced, so recipients get them as written:
+
+| Template | Placeholder | For example, replace |
+|---|---|---|
+| Delivery Notification | `{{order_id}}` | "your order #{{order_id}} has been dispatched" with "your recent order has been dispatched" |
+| Flash Sale Alert | `{{discount}}` | "{{discount}}% off" with "20% off" |
+
+Open each one under SMS templates. Its page shows a warning if it has such a placeholder. Choose **Edit**,
+correct the text and save.
+
+- **Do not run `laravelcrm:sample-data --fresh` for this on an install with real data.** It deletes CRM
+  records.
+- **Campaigns keep their own copy of the text**, so correcting a template does not correct them. A
+  scheduled campaign cannot be edited: if its page shows the warning, cancel it and create it again.
+- A new campaign with an unsupported placeholder now asks you to confirm before it is saved.
+
+**If you have published the CRM's views**, re-publish these in `livewire/`: `sms-campaigns/_placeholders`,
+`sms-campaigns/_preview-drawer`, `sms-campaigns/sms-campaign-create`, `sms-campaigns/sms-campaign-form`,
+`sms-campaigns/sms-campaign-show`, `sms-templates/sms-template-form` and `sms-templates/sms-template-show`.
+`sms-campaigns/_unsupported-placeholders` is new. With an old copy of `sms-campaign-create`, a campaign
+with an unsupported placeholder is stopped with an error on the message, and there is no button to send it
+anyway. The assets have not changed.
+
 ### Teams installs with their own Team model
 
 The CRM used to look for existing teams only through `App\Models\Team` and `App\Team`. With a model

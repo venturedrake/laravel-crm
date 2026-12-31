@@ -1,6 +1,11 @@
 <?php
 
+use VentureDrake\LaravelCrm\Models\Quote;
+use VentureDrake\LaravelCrm\Models\QuoteProduct;
+
 use function VentureDrake\LaravelCrm\Http\Helpers\CheckAmount\lineAmount;
+use function VentureDrake\LaravelCrm\Http\Helpers\CheckAmount\subTotal;
+use function VentureDrake\LaravelCrm\Http\Helpers\CheckAmount\total;
 
 test('line amount returns true when price times quantity equals amount', function () {
     $item = new stdClass;
@@ -148,3 +153,54 @@ test('line amount does not round a dollar line to a whole dollar', function () {
 
     expect(lineAmount($item))->toBeFalse();
 });
+
+/*
+ * Issue #177: a yen line typed at 18.49 was priced at the rounded ¥18 but
+ * stored at 1849, so the check expected ¥462 where the form had saved ¥450
+ * and the quote could no longer be sent or accepted.
+ */
+
+dataset('fractional price lines', [
+    'priced from the rounded price' => ['JPY', 45000, true],
+    'priced from the price as stored' => ['JPY', 46200, true],
+    'priced to the cent' => ['JPY', 46225, true],
+    'a yen amount that is neither' => ['JPY', 46000, false],
+    'a dollar line is never priced from a rounded price' => ['USD', 45000, false],
+    'a dollar line' => ['USD', 46225, true],
+]);
+
+test('a line at 18.49 x 25 is checked against how it was priced', function (string $currency, int $amount, bool $expected) {
+    $item = new stdClass;
+    $item->price = 1849;
+    $item->quantity = 25;
+    $item->amount = $amount;
+    $item->currency = $currency;
+
+    expect(lineAmount($item))->toBe($expected);
+})->with('fractional price lines');
+
+test('a quote with a line at 18.49 x 25 is checked against how it was priced', function (string $currency, int $amount, bool $expected) {
+    $quote = (new Quote)->setRawAttributes(['currency' => $currency, 'subtotal' => $amount, 'discount' => 0, 'tax' => 0, 'adjustments' => 0, 'total' => $amount]);
+    $quote->setRelation('quoteProducts', $quote->newCollection([
+        (new QuoteProduct)->setRawAttributes(['product_id' => 1, 'price' => 1849, 'quantity' => 25, 'amount' => $amount]),
+    ]));
+
+    expect(subTotal($quote))->toBe($expected)
+        ->and(total($quote))->toBe($expected);
+})->with('fractional price lines');
+
+test('lines priced in different ways are checked one by one', function (string $currency, int $total, array $lines, bool $expected) {
+    $quote = (new Quote)->setRawAttributes(['currency' => $currency, 'subtotal' => $total, 'discount' => 0, 'tax' => 0, 'adjustments' => 0, 'total' => $total]);
+    $quote->setRelation('quoteProducts', $quote->newCollection(array_map(
+        fn ($line) => (new QuoteProduct)->setRawAttributes(['product_id' => 1, 'price' => 1849, 'quantity' => $line[0], 'amount' => $line[1]]),
+        $lines
+    )));
+
+    expect(subTotal($quote))->toBe($expected)
+        ->and(total($quote))->toBe($expected);
+})->with([
+    'rounded and stored price' => ['JPY', 136200, [[50, 90000], [25, 46200]], true],
+    'lines that do not add up' => ['JPY', 137000, [[50, 90000], [25, 46200]], false],
+    'one line that is wrong' => ['JPY', 137000, [[50, 90000], [25, 47000]], false],
+    'dollars from a rounded price' => ['USD', 136225, [[50, 90000], [25, 46225]], false],
+]);

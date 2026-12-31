@@ -1,6 +1,6 @@
 <div class="crm-content">
     {{-- HEADER --}}
-    <x-crm-header :title="$order->title" class="mb-5" progress-indicator >
+    <x-crm-header :title="$order->title" class="mb-5 wrap-anywhere" progress-indicator >
         <x-slot:badges>
             @if($order->pipelineStage)
                 <x-mary-badge :value="$order->pipelineStage->name" class="badge badge-neutral text-white" />
@@ -56,25 +56,25 @@
             @endcan
         </x-slot:actions>
     </x-crm-header>
-    <div class="grid lg:grid-cols-2 gap-5 items-start">
-        <div class="grid gap-y-5">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+        <div class="grid grid-cols-1 gap-y-5 min-w-0">
             <x-mary-card title="{{ ucfirst(__('laravel-crm::lang.details')) }}" shadow separator>
                 <div class="grid gap-y-3">
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.created')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $order->created_at->diffForHumans() }}
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.number')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $order->order_id }}
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.reference')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $order->reference }}
                         </span>
                     </div>
@@ -82,7 +82,7 @@
                     @if($order->quote)
                         <div class="flex flex-row gap-5">
                             <strong>{{ ucfirst(__('laravel-crm::lang.quote')) }}</strong>
-                            <span>
+                            <span class="min-w-0 wrap-anywhere">
                                 @if($order->quote->trashed())
                                     {{ $order->quote->quote_id }} <x-mary-badge :value="__('laravel-crm::lang.deleted')" class="badge-ghost badge-sm" />
                                 @else
@@ -94,21 +94,21 @@
                     @endhasquotesenabled
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.description')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         {{ $order->description }}
                         </span>
                     </div>
                     @foreach($order->addresses as $address)
                         <div class="flex flex-row gap-5">
                             <strong>{{ ($address->addressType) ? ucfirst($address->addressType->name).' ' : null }}{{ ucfirst(__('laravel-crm::lang.address')) }}</strong>
-                            <span>
+                            <span class="min-w-0 wrap-anywhere">
                                {{ \VentureDrake\LaravelCrm\Http\Helpers\AddressLine\addressSingleLine($address) }} {{ ($address->primary) ? '(Primary)' : null }}
                             </span>
                         </div>
                     @endforeach
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.labels')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         @foreach($order->labels as $label)
                                 <x-mary-badge :value="$label->name" class="badge-sm text-white" :style="'border-color: #'.$label->hex.'; background-color: #'.$label->hex" />
                             @endforeach
@@ -116,7 +116,7 @@
                     </div>
                     <div class="flex flex-row gap-5">
                         <strong>{{ ucfirst(__('laravel-crm::lang.owner')) }}</strong>
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         @if( $order->ownerUser)<a href="{{ route('laravel-crm.users.show', $order->ownerUser) }}" class="link link-hover link-primary">{{ $order->ownerUser->name ?? null }}</a> @else  {{ ucfirst(__('laravel-crm::lang.unallocated')) }} @endif
                         </span>
                     </div>
@@ -128,13 +128,13 @@
                 <div class="grid gap-y-5">
                     <div class="flex flex-row gap-5">
                         <x-mary-icon name="fas.user-circle" />
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                             <x-crm-record-link :record="$order->personWithTrashed" route="laravel-crm.people.show" :label="$order->personWithTrashed?->name" class="link link-hover link-primary" />
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <x-mary-icon name="fas.envelope" />
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         @if($email)
                             <a href="mailto:{{ $email->address }}">{{ $email->address }}</a> ({{ ucfirst((string) $email->type) }})
                         @endif
@@ -142,7 +142,7 @@
                     </div>
                     <div class="flex flex-row gap-5">
                         <x-mary-icon name="fas.phone" />
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                         @if($phone)
                             <a href="tel:{{ $phone->number }}">{{ $phone->number }}</a> ({{ ucfirst((string) $phone->type) }})
                         @endif
@@ -154,20 +154,20 @@
                 <div class="grid gap-y-5">
                     <div class="flex flex-row gap-5">
                         <x-mary-icon name="fas.building" />
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                             <x-crm-record-link :record="$order->organizationWithTrashed" route="laravel-crm.organizations.show" :label="$order->organizationWithTrashed?->name" />
                         </span>
                     </div>
                     <div class="flex flex-row gap-5">
                         <x-mary-icon name="fas.map-marker" />
-                        <span>
+                        <span class="min-w-0 wrap-anywhere">
                             {{ ($address) ? \VentureDrake\LaravelCrm\Http\Helpers\AddressLine\addressSingleLine($address) : null }}
                         </span>
                     </div>
                 </div>
             </x-mary-card>
             <x-mary-card title="{{ ucfirst(__('laravel-crm::lang.order_items')) }} ({{ $order->orderProducts->count() }})" shadow separator>
-                <div class="grid gap-y-5">
+                <div class="overflow-x-auto">
                     <table class="table">
                         <thead>
                         <tr>
@@ -274,7 +274,7 @@
                 </div>
             </x-mary-card>
         </div>
-        <div>
+        <div class="grid grid-cols-1 min-w-0">
             <livewire:crm-activity-tabs :model="$order" />
         </div>
     </div>

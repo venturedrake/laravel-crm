@@ -4,11 +4,13 @@ namespace VentureDrake\LaravelCrm\Support;
 
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Spatie\Permission\Exceptions\RoleAlreadyExists;
 use Spatie\Permission\PermissionRegistrar;
 use Throwable;
 use VentureDrake\LaravelCrm\Events\RoleReplaced;
@@ -431,6 +433,8 @@ class SharedRoles
      * move its users and open invitations to it. Call it in a transaction.
      *
      * @param  string|null  $name  when the copy is to have another name
+     *
+     * @throws RoleAlreadyExists when the team has a role of that name
      */
     public static function copyForTeam(object $shared, int|string $teamId, ?string $name = null): int
     {
@@ -438,16 +442,20 @@ class SharedRoles
 
         $latest = static::latestPermission();
 
-        $copyId = DB::table(static::table('roles'))->insertGetId([
-            'name' => $name ?? $shared->name,
-            'guard_name' => $shared->guard_name,
-            'description' => $shared->description,
-            'crm_role' => 1,
-            'team_id' => $teamId,
-            'created_at' => now(),
-            'updated_at' => now(),
-            // It starts with all there is, so what it lacks later was taken away.
-        ] + ($latest === null ? [] : [static::SEEN => $latest]));
+        try {
+            $copyId = DB::table(static::table('roles'))->insertGetId([
+                'name' => $name ?? $shared->name,
+                'guard_name' => $shared->guard_name,
+                'description' => $shared->description,
+                'crm_role' => 1,
+                'team_id' => $teamId,
+                'created_at' => now(),
+                'updated_at' => now(),
+                // It starts with all there is, so what it lacks later was taken away.
+            ] + ($latest === null ? [] : [static::SEEN => $latest]));
+        } catch (UniqueConstraintViolationException) {
+            throw RoleAlreadyExists::create($name ?? $shared->name, $shared->guard_name);
+        }
 
         DB::table(static::table('role_has_permissions'))->insert(
             static::links($shared->id)->pluck($permissionKey)

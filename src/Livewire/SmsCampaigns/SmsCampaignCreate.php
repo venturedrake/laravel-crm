@@ -32,6 +32,14 @@ class SmsCampaignCreate extends Component
 
     public string $previewText = '';
 
+    public bool $confirmingPlaceholders = false;
+
+    /**
+     * Not public, so Livewire does not keep it: a message that is changed after
+     * it was confirmed is checked again.
+     */
+    protected bool $placeholdersConfirmed = false;
+
     public function mount(ClickSendService $clickSend): void
     {
         $this->from = $clickSend->defaultFrom();
@@ -72,6 +80,17 @@ class SmsCampaignCreate extends Component
 
         $this->validate();
 
+        // Saving queues or schedules the send, and only drafts can be edited, so
+        // this is the last chance to correct the message.
+        $unsupported = SmsCampaignMessage::unsupportedPlaceholders($this->body);
+
+        if ($unsupported !== [] && ! $this->placeholdersConfirmed) {
+            $this->addError('body', __('laravel-crm::lang.sms_unsupported_placeholders', ['placeholders' => implode(', ', $unsupported)]));
+            $this->confirmingPlaceholders = true;
+
+            return;
+        }
+
         $campaign = $service->create([
             'name' => $this->name,
             'from' => $this->from,
@@ -85,6 +104,28 @@ class SmsCampaignCreate extends Component
             ucfirst(__('laravel-crm::lang.campaign_stored')),
             redirectTo: route('laravel-crm.sms-campaigns.show', $campaign)
         );
+    }
+
+    /**
+     * Closing the dialog leaves the warning below the message, which follows the
+     * text as it is edited. The error would keep naming the old placeholders.
+     */
+    public function updatedConfirmingPlaceholders(): void
+    {
+        $this->resetErrorBag('body');
+    }
+
+    /**
+     * Save although the message has placeholders that will be sent as written.
+     */
+    public function sendAnyway(SmsCampaignService $service)
+    {
+        $this->authorize('create', SmsCampaign::class);
+
+        $this->confirmingPlaceholders = false;
+        $this->placeholdersConfirmed = true;
+
+        return $this->save($service);
     }
 
     public function openPreview(): void

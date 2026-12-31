@@ -4,11 +4,13 @@ namespace VentureDrake\LaravelCrm\Livewire\Invoices\Traits;
 
 use Mary\Traits\Toast;
 use VentureDrake\LaravelCrm\Http\Rules\NotBeforeDate;
+use VentureDrake\LaravelCrm\Livewire\Traits\HasLineItemPriceRules;
 use VentureDrake\LaravelCrm\Livewire\Traits\HasLineItemQuantityRules;
 use VentureDrake\LaravelCrm\Livewire\Traits\HasPdfTemplate;
 use VentureDrake\LaravelCrm\Livewire\Traits\SavesWithModelProducts;
 use VentureDrake\LaravelCrm\Models\Invoice;
 use VentureDrake\LaravelCrm\Models\InvoiceLine;
+use VentureDrake\LaravelCrm\Models\Order;
 use VentureDrake\LaravelCrm\Models\Pipeline;
 use VentureDrake\LaravelCrm\Services\InvoiceService;
 use VentureDrake\LaravelCrm\Services\OrganizationService;
@@ -18,6 +20,7 @@ use VentureDrake\LaravelCrm\Traits\HasCustomFormFields;
 trait HasInvoiceCommon
 {
     use HasCustomFormFields;
+    use HasLineItemPriceRules;
     use HasLineItemQuantityRules;
     use HasPdfTemplate;
     use SavesWithModelProducts;
@@ -97,6 +100,11 @@ trait HasInvoiceCommon
         ];
     }
 
+    protected function lineItemPriceSource(): ?Order
+    {
+        return $this->fromModel instanceof Order ? $this->fromModel : null;
+    }
+
     protected function rules()
     {
         return array_merge([
@@ -106,7 +114,7 @@ trait HasInvoiceCommon
             'organization_id' => 'required_without_all:person_name,person_id,organization_name|max:255',
             'issue_date' => ['nullable', 'date'],
             'due_date' => ['nullable', 'date', new NotBeforeDate($this->issue_date, __('laravel-crm::lang.issue_date'))],
-        ], $this->lineItemQuantityRules(), $this->pdfTemplateRules(), $this->customFieldRules());
+        ], $this->lineItemQuantityRules(), $this->lineItemPriceRules(), $this->pdfTemplateRules(), $this->customFieldRules());
     }
 
     protected function messages()

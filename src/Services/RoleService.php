@@ -2,11 +2,15 @@
 
 namespace VentureDrake\LaravelCrm\Services;
 
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Spatie\Permission\Events\PermissionAttached;
+use Spatie\Permission\Exceptions\RoleAlreadyExists;
 use Spatie\Permission\Guard;
 use Spatie\Permission\PermissionRegistrar;
 use VentureDrake\LaravelCrm\Exceptions\RoleStillReferenced;
@@ -30,35 +34,36 @@ class RoleService
     public function create(array $data): Role
     {
         if (! config('laravel-crm.teams')) {
-            $names = $this->permissionNames($data['permissions']);
+            $guard = Guard::getDefaultName(Role::class);
 
-            $this->forgetCache();
+            return $this->saveWithoutTeams($data['permissions'], function () use ($data, $guard) {
+                $this->checkName($data['name'], $this->rolesOnGuard($guard, app(PermissionRegistrar::class)->getPermissionsTeamId()));
 
-            $role = Role::create([
-                'name' => $data['name'],
-                'description' => $data['description'],
-                'crm_role' => 1,
-            ]);
-
-            return $role->syncPermissions($names);
+                return $this->saveRow(fn () => Role::create([
+                    'name' => $data['name'],
+                    'guard_name' => $guard,
+                    'description' => $data['description'],
+                    'crm_role' => 1,
+                ]));
+            });
         }
 
         $teamId = $this->teamId();
         $guard = $this->guard();
 
         $role = DB::transaction(function () use ($data, $teamId, $guard) {
-            $this->checkName($data['name'], $teamId);
+            $this->checkName($data['name'], $this->rolesOfTeam($teamId));
             $permissions = $this->permissionsToSave($data['permissions'], $guard);
 
             // Not Role::create(), which looks for the name in the team that
             // Spatie is set to.
-            $role = Role::query()->create([
+            $role = $this->saveRow(fn () => Role::query()->create([
                 'name' => $data['name'],
                 'guard_name' => $guard,
                 'description' => $data['description'],
                 'crm_role' => 1,
                 'team_id' => $teamId,
-            ]);
+            ]));
             $role->permissions()->sync($permissions);
 
             return $role;
@@ -82,13 +87,26 @@ class RoleService
                 $this->refuse('role', 'role_cant_be_updated');
             }
 
-            $names = $this->permissionNames($data['permissions']);
+            return $this->saveWithoutTeams($data['permissions'], function () use ($role, $data) {
+                // Two people may be saving it at once. The second waits here, so
+                // that both do not add the same permission.
+                if (! Role::query()->whereKey($role->getKey())->lockForUpdate()->first()) {
+                    $this->refuse('role', 'role_cant_be_updated');
+                }
 
-            $this->forgetCache();
+                // Not when it is unchanged: a role whose name another one has
+                // already can still be edited.
+                if ($data['name'] !== $role->name) {
+                    $registrar = app(PermissionRegistrar::class);
 
-            $role->update(['name' => $data['name'], 'description' => $data['description']]);
+                    $this->checkName($data['name'], $this->rolesOnGuard($role->guard_name, $registrar->teams ? $role->getAttribute($registrar->teamsKey) : null)
+                        ->whereKeyNot($role->getKey()));
+                }
 
-            return $role->syncPermissions($names);
+                $this->saveRow(fn () => $role->update(['name' => $data['name'], 'description' => $data['description']]));
+
+                return $role;
+            });
         }
 
         $teamId = $this->teamId();
@@ -106,7 +124,8 @@ class RoleService
             $shared = $role->sharedVersion();
 
             if ($data['name'] !== $role->name) {
-                $this->checkName($data['name'], $teamId, $role);
+                $this->checkName($data['name'], $this->rolesOfTeam($teamId)
+                    ->when($role->team_id !== null, fn ($query) => $query->whereKeyNot($role->getKey())));
 
                 // Under another name it no longer stands in for the shared role,
                 // which the team then sees and can give out again.
@@ -131,10 +150,16 @@ class RoleService
                     $this->refuse('name', 'role_name_taken');
                 }
 
-                $role = Role::findOrFail(SharedRoles::copyForTeam($locked, $teamId, $role->name))->fill($role->getDirty());
+                try {
+                    $copyId = SharedRoles::copyForTeam($locked, $teamId, $role->name);
+                } catch (RoleAlreadyExists) {
+                    $this->refuse('name', 'role_name_taken');
+                }
+
+                $role = Role::findOrFail($copyId)->fill($role->getDirty());
             }
 
-            $role->save();
+            $this->saveRow(fn () => $role->save());
             $role->permissions()->sync($permissions);
 
             // Up to 2.7.9 a user could be given the shared role in a team with a
@@ -293,17 +318,100 @@ class RoleService
     }
 
     /**
-     * Refuse a name that a shared role or another role of the team has, in any
-     * case. Owner is always reserved, because being an Owner is a matter of
-     * holding a role of that name.
+     * Refuse a name that one of these roles has, in any case. Owner is always
+     * reserved, because being an Owner is a matter of holding a role of that name.
+     *
+     * @param  Builder<Role>  $roles
      */
-    protected function checkName(string $name, int|string $teamId, ?Role $except = null): void
+    protected function checkName(string $name, Builder $roles): void
     {
-        $roles = Role::query()
-            ->where(fn ($query) => $query->whereNull('team_id')->orWhere('team_id', $teamId))
-            ->when($except?->team_id !== null, fn ($query) => $query->whereKeyNot($except->getKey()));
-
         if (Str::lower(trim($name)) === 'owner' || $this->isTaken($roles, $name)) {
+            $this->refuse('name', 'role_name_taken');
+        }
+    }
+
+    /**
+     * With teams on: the shared roles and the team's own, on any guard, because
+     * hasRole() does not look at the guard.
+     *
+     * @return Builder<Role>
+     */
+    protected function rolesOfTeam(int|string $teamId): Builder
+    {
+        return Role::query()->where(fn ($query) => $query->whereNull('team_id')->orWhere('team_id', $teamId));
+    }
+
+    /**
+     * With teams off: the roles that a name has to differ from, which are the
+     * application's own too. It may use Spatie's teams itself, and then those of
+     * another team do not count.
+     *
+     * @return Builder<Role>
+     */
+    protected function rolesOnGuard(string $guard, int|string|null $teamId): Builder
+    {
+        $registrar = app(PermissionRegistrar::class);
+
+        return Role::query()
+            ->where('guard_name', $guard)
+            ->when($registrar->teams, fn ($query) => $query->where(fn ($query) => $query
+                ->whereNull($registrar->teamsKey)
+                ->when($teamId !== null, fn ($query) => $query->orWhere($registrar->teamsKey, $teamId))));
+    }
+
+    /**
+     * Save a role and its permissions together, with teams off.
+     *
+     * Not with syncPermissions(). In a transaction on MySQL, that makes two
+     * people who save different roles at once wait for each other: it deletes
+     * links that may not exist, and fills Spatie's cache, which may be a table.
+     *
+     * @param  array<int|string>  $chosen
+     * @param  Closure(): Role  $save
+     */
+    protected function saveWithoutTeams(array $chosen, Closure $save): Role
+    {
+        try {
+            [$role, $permissions] = DB::transaction(function () use ($chosen, $save) {
+                $role = $save();
+                $permissions = $this->permissionsOnGuard($chosen, $role->guard_name);
+                $role->permissions()->sync($permissions);
+
+                return [$role, $permissions];
+            });
+        } finally {
+            // Something may have read the cache during the save. It would then
+            // hold a role that was rolled back, or that others could not see yet.
+            $this->forgetCache();
+        }
+
+        // As syncPermissions() does.
+        if (config('permission.events_enabled')) {
+            event(new PermissionAttached($role, $permissions->all()));
+        }
+
+        return $role->unsetRelation('permissions');
+    }
+
+    /**
+     * Write the row of a role. Someone else may have taken the name since it was
+     * checked. Only for the row itself, so that no other duplicate is reported
+     * as one of the name: a listener of the application may write to a table of
+     * its own during the save.
+     */
+    protected function saveRow(Closure $save): mixed
+    {
+        try {
+            return $save();
+        } catch (RoleAlreadyExists) {
+            $this->refuse('name', 'role_name_taken');
+        } catch (UniqueConstraintViolationException $e) {
+            $roles = DB::connection()->getQueryGrammar()->wrapTable((new Role)->getTable());
+
+            if (! Str::startsWith($e->getSql(), ["insert into {$roles} ", "update {$roles} "])) {
+                throw $e;
+            }
+
             $this->refuse('name', 'role_name_taken');
         }
     }
@@ -345,12 +453,22 @@ class RoleService
     }
 
     /**
-     * @param  array<int|string>  $ids
-     * @return list<string>
+     * The chosen permissions, with teams off. The form lists those of every
+     * guard, and a role can only have its own guard's: the one of the same name.
+     *
+     * @param  array<int|string>  $chosen
+     * @return Collection<int, int|string>
      */
-    protected function permissionNames(array $ids): array
+    protected function permissionsOnGuard(array $chosen, string $guard): Collection
     {
-        return Permission::whereIn('id', $ids)->pluck('name')->all();
+        $names = Permission::whereIn('id', $chosen)->pluck('name');
+        $permissions = Permission::whereIn('name', $names)->where('guard_name', $guard)->pluck('name', 'id');
+
+        if ($names->diff($permissions)->isNotEmpty()) {
+            $this->refuse('permissions', 'role_permission_invalid');
+        }
+
+        return $permissions->keys();
     }
 
     protected function forgetCache(): void
