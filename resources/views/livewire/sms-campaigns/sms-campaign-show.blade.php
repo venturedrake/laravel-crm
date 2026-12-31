@@ -28,6 +28,10 @@
         </x-slot:actions>
     </x-mary-header>
 
+    @if($campaign->isEditable() || $campaign->isCancellable())
+        @include('laravel-crm::livewire.sms-campaigns._unsupported-placeholders', ['body' => $campaign->body, 'class' => 'mb-5'])
+    @endif
+
     <div class="grid lg:grid-cols-4 gap-5 mb-5">
         <x-mary-stat title="{{ ucfirst(__('laravel-crm::lang.total_recipients')) }}" :value="$campaign->total_recipients" icon="o-users" />
         <x-mary-stat title="{{ ucfirst(__('laravel-crm::lang.sent')) }}" :value="$campaign->sent_count" :description="$campaign->deliveryRate().'%'" icon="o-paper-airplane" />

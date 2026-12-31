@@ -7,6 +7,10 @@
     class="w-full lg:w-1/2"
     right
 >
+    {{-- On a campaign that has gone out or was cancelled, it is too late to warn. --}}
+    @if(! isset($campaign) || $campaign->isEditable() || $campaign->isCancellable())
+        @include('laravel-crm::livewire.sms-campaigns._unsupported-placeholders', ['body' => $previewText, 'class' => 'mb-4'])
+    @endif
     <div class="mx-auto max-w-sm">
         <div class="mockup-phone">
             <div class="mockup-phone-camera"></div>

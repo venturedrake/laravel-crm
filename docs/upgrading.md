@@ -779,6 +779,38 @@ only the CRM currency, nothing changes.
   CRM currency's amount only. The new ones, such as `quotesTotals`, hold `[currency => amount x 100]`.
   `groupByGranularity()` now only counts records; use `sumByGranularity()` for amounts.
 
+### SMS opt-out text and unsupported placeholders
+
+Every campaign SMS ends with "Reply STOP to opt out or visit" and an unsubscribe link. If the message has
+a STOP sentence of its own, such as "Reply STOP to unsubscribe.", that sentence is now left out when the
+message is put together (#182). This also applies to campaigns that are already scheduled. The stored text
+does not change. A wording that the CRM does not recognise is kept, so check the preview if you wrote your
+own.
+
+**Correct old sample templates by hand.** `laravelcrm:sample-data` before 2.7.0 made SMS templates with
+placeholders that the CRM has never replaced, so recipients get them as written:
+
+| Template | Placeholder | For example, replace |
+|---|---|---|
+| Delivery Notification | `{{order_id}}` | "your order #{{order_id}} has been dispatched" with "your recent order has been dispatched" |
+| Flash Sale Alert | `{{discount}}` | "{{discount}}% off" with "20% off" |
+
+Open each one under SMS templates. Its page shows a warning if it has such a placeholder. Choose **Edit**,
+correct the text and save.
+
+- **Do not run `laravelcrm:sample-data --fresh` for this on an install with real data.** It deletes CRM
+  records.
+- **Campaigns keep their own copy of the text**, so correcting a template does not correct them. A
+  scheduled campaign cannot be edited: if its page shows the warning, cancel it and create it again.
+- A new campaign with an unsupported placeholder now asks you to confirm before it is saved.
+
+**If you have published the CRM's views**, re-publish these in `livewire/`: `sms-campaigns/_placeholders`,
+`sms-campaigns/_preview-drawer`, `sms-campaigns/sms-campaign-create`, `sms-campaigns/sms-campaign-form`,
+`sms-campaigns/sms-campaign-show`, `sms-templates/sms-template-form` and `sms-templates/sms-template-show`.
+`sms-campaigns/_unsupported-placeholders` is new. With an old copy of `sms-campaign-create`, a campaign
+with an unsupported placeholder is stopped with an error on the message, and there is no button to send it
+anyway. The assets have not changed.
+
 ### Teams installs with their own Team model
 
 The CRM used to look for existing teams only through `App\Models\Team` and `App\Team`. With a model

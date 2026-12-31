@@ -30,4 +30,13 @@
     </x-mary-form>
 
     @include('laravel-crm::livewire.sms-campaigns._preview-drawer')
+
+    <x-mary-modal wire:model="confirmingPlaceholders" title="{{ __('laravel-crm::lang.sms_unsupported_placeholders_title') }}">
+        @include('laravel-crm::livewire.sms-campaigns._unsupported-placeholders', ['class' => 'mb-4'])
+
+        <x-slot:actions>
+            <x-mary-button label="{{ ucfirst(__('laravel-crm::lang.go_back')) }}" wire:click="$set('confirmingPlaceholders', false)" />
+            <x-mary-button label="{{ ucfirst(__('laravel-crm::lang.send_anyway')) }}" class="btn-primary text-white" wire:click="sendAnyway" spinner="sendAnyway" />
+        </x-slot:actions>
+    </x-mary-modal>
 </div>

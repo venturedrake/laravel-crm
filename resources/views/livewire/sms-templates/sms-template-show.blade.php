@@ -13,6 +13,14 @@
         </x-slot:actions>
     </x-mary-header>
 
+    @include('laravel-crm::livewire.sms-campaigns._unsupported-placeholders', [
+        'body' => $template->body,
+        'class' => 'mb-5',
+        'fix' => $template->is_system
+            ? __('laravel-crm::lang.sms_unsupported_placeholders_clone')
+            : __('laravel-crm::lang.sms_unsupported_placeholders_edit'),
+    ])
+
     <x-mary-card shadow class="mb-5">
         <div>
             <div class="text-xs text-base-content/60 mb-2">{{ ucfirst(__('laravel-crm::lang.body')) }}</div>
