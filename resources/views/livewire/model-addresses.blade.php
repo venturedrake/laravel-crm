@@ -49,7 +49,7 @@
                     <x-mary-input wire:model="data.{{ $index }}.code" label="{{ ucfirst(__('laravel-crm::lang.postcode')) }}" />
                 </div>
                 <div class="col-span-6">
-                    <x-mary-select wire:model="data.{{ $index }}.country" label="{{ ucfirst(__('laravel-crm::lang.country')) }}" :options="$countries" required />
+                    <x-crm-searchable-select wire:model="data.{{ $index }}.country" label="{{ ucfirst(__('laravel-crm::lang.country')) }}" :options="$countries" required />
                 </div>
             </div>
         @endforeach

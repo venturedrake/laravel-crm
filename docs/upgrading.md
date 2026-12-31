@@ -813,6 +813,29 @@ earlier release marked it as done. Set `LARAVEL_CRM_HOST_TEAM_MODEL` and run it 
 if your teams table cannot be read yet because its migration is still pending: the update finishes,
 and the next one after `migrate` does the step.
 
+### Searchable country and currency dropdowns
+
+Country and currency dropdowns are now sorted by name and can be searched by typing. Stored values do
+not change, and the assets did not have to be rebuilt.
+
+If you have published the CRM's views, a copy of one of these keeps working, with a plain dropdown in the
+new order. Re-publish it, or copy the `<x-crm-searchable-select>` line, to get the search:
+
+- `components/addresses.blade.php`
+- `livewire/model-addresses.blade.php`
+- `livewire/deals/deal-form.blade.php`
+- `livewire/deliveries/delivery-form.blade.php`
+- `livewire/invoices/invoice-form.blade.php`
+- `livewire/leads/lead-form.blade.php`
+- `livewire/orders/order-form.blade.php`
+- `livewire/orders/partials/order-address-fields.blade.php`
+- `livewire/products/product-form.blade.php`
+- `livewire/purchase-orders/purchase-order-form.blade.php`
+- `livewire/quotes/quote-form.blade.php`
+- `livewire/settings/setting-edit.blade.php`
+
+`components/searchable-select.blade.php` is new.
+
 ---
 
 ## 2.7.9

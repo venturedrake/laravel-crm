@@ -831,6 +831,7 @@ return [
     'open' => 'باز',
     'my_activity' => 'فعالیت‌های من',
     'all_activity' => 'همه فعالیت‌ها',
+    'no_results_found' => 'نتیجه‌ای یافت نشد',
     'no_activities' => 'فعالیتی یافت نشد',
     'all' => 'همه',
     'back' => 'بازگشت',

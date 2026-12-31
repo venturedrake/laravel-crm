@@ -27,7 +27,7 @@
                 <x-mary-input wire:model="tax_rate" label="{{ ucfirst(__('laravel-crm::lang.tax_rate_percent')) }}" suffix="%" readonly />
             </div>
             <div class="grid lg:grid-cols-2 gap-5 items-start">
-                <x-mary-select label="{{ ucfirst(__('laravel-crm::lang.currency')) }}" wire:model="currency" :options="\VentureDrake\LaravelCrm\Http\Helpers\SelectOptions\currencyOptions()" />
+                <x-crm-searchable-select label="{{ ucfirst(__('laravel-crm::lang.currency')) }}" wire:model="currency" :options="\VentureDrake\LaravelCrm\Http\Helpers\SelectOptions\currencyOptions()" />
                 <x-mary-select label="{{ ucfirst(__('laravel-crm::lang.owner')) }}" wire:model="user_owner_id" :options="\VentureDrake\LaravelCrm\Http\Helpers\SelectOptions\usersOptions(false)" />
             </div>
             <x-crm-custom-fields :model="$product ?? new \VentureDrake\LaravelCrm\Models\Product()" />

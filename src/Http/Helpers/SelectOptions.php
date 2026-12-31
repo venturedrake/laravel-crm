@@ -4,6 +4,7 @@ namespace VentureDrake\LaravelCrm\Http\Helpers\SelectOptions;
 
 use App\User;
 use Carbon\Carbon;
+use Illuminate\Support\Str;
 use Rinvex\Country\CountryLoader;
 use Rinvex\Country\CurrencyLoader;
 use VentureDrake\LaravelCrm\Models\Timezone;
@@ -138,6 +139,17 @@ function emailTypes($null = true)
     return $items;
 }
 
+/**
+ * Sort options by the name shown, keeping their keys. Accents are ignored, so
+ * "Åland Islands" is listed under A.
+ */
+function sortByName(array $items, ?string $key = null): array
+{
+    return collect($items)
+        ->sortBy(fn ($item) => Str::lower(Str::ascii($key === null ? $item : $item[$key])), SORT_STRING)
+        ->all();
+}
+
 function countries()
 {
     /* $countries = new Countries();
@@ -154,7 +166,7 @@ function countries()
         ];
     }
 
-    return $items;
+    return array_values(\VentureDrake\LaravelCrm\Http\Helpers\SelectOptions\sortByName($items, 'name'));
 }
 
 function currencies()
@@ -176,7 +188,7 @@ function currencies()
         }
     }
 
-    return $items;
+    return \VentureDrake\LaravelCrm\Http\Helpers\SelectOptions\sortByName($items);
 }
 
 function currencyOptions()
