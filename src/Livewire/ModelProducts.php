@@ -4,8 +4,10 @@ namespace VentureDrake\LaravelCrm\Livewire;
 
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Reactive;
 use Livewire\Component;
+use VentureDrake\LaravelCrm\Http\Rules\CurrencyPrecision;
 use VentureDrake\LaravelCrm\Livewire\Traits\HasProductSearch;
 use VentureDrake\LaravelCrm\Livewire\Traits\HasVariationOptions;
 use VentureDrake\LaravelCrm\Models\Invoice;
@@ -13,6 +15,7 @@ use VentureDrake\LaravelCrm\Models\InvoiceLine;
 use VentureDrake\LaravelCrm\Models\Order;
 use VentureDrake\LaravelCrm\Models\OrderProduct;
 use VentureDrake\LaravelCrm\Models\Product;
+use VentureDrake\LaravelCrm\Models\ProductVariation;
 use VentureDrake\LaravelCrm\Models\TaxRate;
 use VentureDrake\LaravelCrm\Support\LineAmount;
 use VentureDrake\LaravelCrm\Support\Money;
@@ -51,6 +54,16 @@ class ModelProducts extends Component
     public bool $dynamicProducts = false;
 
     public bool $showCreateProduct = false;
+
+    /**
+     * The rows, by row key, whose amounts were worked out to the cent because
+     * the document currency could not hold one of the prices. Kept between
+     * requests, until roundAmountsToCurrency() can round them.
+     *
+     * @var array<string, bool>
+     */
+    #[Locked]
+    public array $pricedToTheCent = [];
 
     /**
      * Each row's quantity and price, by row key, as they stood before this
@@ -167,7 +180,7 @@ class ModelProducts extends Component
                             'product_variation_id' => $invoiceLine->product_variation_id,
                             'name' => $invoiceLine->displayName(),
                             'quantity' => $invoiceLine->quantity,
-                            'unit_price' => $invoiceLine->price / 100,
+                            'unit_price' => $this->roundToCurrency($invoiceLine->price / 100),
                             'tax_rate' => $invoiceLine->tax_rate,
                             'tax_amount' => $invoiceLine->tax_amount / 100,
                             'amount' => $invoiceLine->amount / 100,
@@ -245,7 +258,7 @@ class ModelProducts extends Component
                             'name' => $dealProduct->displayName(),
                             'quantity' => $dealProduct->quantity,
                             'quantity_max' => null,
-                            'unit_price' => $dealProduct->price / 100,
+                            'unit_price' => $this->roundToCurrency($dealProduct->price / 100),
                             'tax_rate' => null,
                             'tax_amount' => null,
                             'amount' => $dealProduct->amount / 100,
@@ -274,6 +287,8 @@ class ModelProducts extends Component
             }
 
             $this->keyRows();
+
+            $this->roundPricesToCurrency();
 
             $this->recalculateTotals();
 
@@ -386,6 +401,9 @@ class ModelProducts extends Component
      * InvoiceService::lineUnchanged() will not reprice either. Judged against
      * the saved line, as the service does - not against the start of this
      * request, or a quantity put back where it was would read as a change.
+     *
+     * A yen line saved at 18.49 is shown at 18, and is still the line that
+     * was saved: see InvoiceLine::isPricedAt().
      */
     protected function keepsSavedPricing($index): bool
     {
@@ -396,7 +414,7 @@ class ModelProducts extends Component
         $row = $this->products[$index];
 
         return (string) ($row['id'] ?? '') === (string) $saved->product_id
-            && Money::toInteger($row['unit_price'] ?? null) === (int) $saved->getRawOriginal('price')
+            && $saved->isPricedAt($row['unit_price'] ?? null, $this->currency)
             && Quantity::equals($row['quantity'] ?? null, $saved->quantity);
     }
 
@@ -505,6 +523,8 @@ class ModelProducts extends Component
             $this->prepareRows();
         }
 
+        $this->roundAmountsToCurrency();
+
         $this->recalculateTotals();
 
         $this->dispatchProductsUpdated();
@@ -540,6 +560,7 @@ class ModelProducts extends Component
 
         $this->products = $rows;
         $this->prepareRows(clamp: false);
+        $this->roundAmountsToCurrency();
         $this->recalculateTotals();
 
         return [
@@ -586,7 +607,7 @@ class ModelProducts extends Component
         if ($product = Product::find($productId)) {
             // With no variation this is the product's default price,
             // exactly as before variations existed.
-            $this->products[$index]['unit_price'] = (($product->unitPriceFor(null, $this->currency) ?? 0) / 100);
+            $this->products[$index]['unit_price'] = $this->catalogPrice($product);
 
             // On a paid invoice the saved product picked again, at its saved
             // price, is the saved line - which the service keeps as it was.
@@ -619,7 +640,7 @@ class ModelProducts extends Component
             // Falls back to the product price when the variation has
             // none in the document currency.
             if (! $keepPrice) {
-                $this->products[$index]['unit_price'] = (($product->unitPriceFor($variation, $this->currency) ?? 0) / 100);
+                $this->products[$index]['unit_price'] = $this->catalogPrice($product, $variation);
             }
 
             // On a paid invoice a variation at the saved price changes
@@ -628,6 +649,149 @@ class ModelProducts extends Component
                 $this->restoreSavedPricing($index);
             } else {
                 $this->recalculateProduct($index, $product);
+            }
+        }
+    }
+
+    /**
+     * The price to fill in for a product or variation, rounded to what the
+     * document currency can hold: a product priced only in dollars falls back
+     * to that price, and 18.49 is not a price in yen.
+     */
+    protected function catalogPrice(Product $product, ?ProductVariation $variation = null): float|int
+    {
+        return $this->roundToCurrency(($product->unitPriceFor($variation, $this->currency) ?? 0) / 100);
+    }
+
+    /**
+     * A price rounded to what the document currency can hold.
+     */
+    protected function roundToCurrency($price): float|int
+    {
+        return (Money::toInteger($price, $this->currency) ?? 0) / 100;
+    }
+
+    /**
+     * Whether the view shows the unit prices read-only: a document made from
+     * a quote or an order carries over the prices agreed there, except a
+     * purchase order, which is priced afresh.
+     */
+    protected function pricesReadOnly(): bool
+    {
+        return in_array($this->from ?? null, ['Quote', 'Order'], true) && $this->creating !== 'PurchaseOrder';
+    }
+
+    /**
+     * Whether a row's unit price is one the document currency can hold. A
+     * delivery row has no price, and one carried over is not checked while
+     * the document stays in the currency the price was agreed in.
+     */
+    protected function priceFitsCurrency($index): bool
+    {
+        return ($this->pricesReadOnly() && Money::sameCurrency($this->model?->currency, $this->currency))
+            || Money::fitsCurrency($this->products[$index]['unit_price'] ?? null, $this->currency);
+    }
+
+    /**
+     * The currency to work the rows' amounts out in: the document's - unless
+     * it cannot hold one of the prices. The document is then refused until
+     * the price or the currency is changed, so nothing is rounded to it yet:
+     * rounded to whole yen, 462.25 dollars would come back as 462 when the
+     * currency is changed back. Amounts are to the cent meanwhile (null), or
+     * in the currency they were agreed in when they are carried over.
+     */
+    protected function pricingCurrency(): ?string
+    {
+        // Nearly every currency can hold any price: no need to look.
+        if (! $this->currency || Money::storedStep($this->currency) === 1) {
+            return $this->currency;
+        }
+
+        foreach (array_keys($this->products) as $index) {
+            if (! $this->priceFitsCurrency($index)) {
+                return $this->pricesReadOnly() ? $this->model?->currency : null;
+            }
+        }
+
+        return $this->currency;
+    }
+
+    /**
+     * Open a line saved with a price its currency cannot hold (18.49 yen) at
+     * the rounded price, and price it from that - or the form would open on
+     * an error the user did not make.
+     */
+    protected function roundPricesToCurrency(): void
+    {
+        $rounded = array_filter(array_keys($this->products), fn ($index) => ! $this->priceFitsCurrency($index));
+
+        // All of them before any is priced: see pricingCurrency().
+        foreach ($rounded as $index) {
+            $this->products[$index]['unit_price'] = $this->roundToCurrency($this->products[$index]['unit_price']);
+        }
+
+        foreach ($rounded as $index) {
+            // A paid invoice's line keeps the amount it was billed at.
+            if (! $this->keepsSavedPricing($index)) {
+                $this->recalculateRow($index);
+            }
+        }
+    }
+
+    /**
+     * Once every price fits the currency, round the amounts worked out to the
+     * cent while one did not: see pricingCurrency(). Run after all the rows
+     * are updated, as the price that did not fit may be on any of them.
+     *
+     * Only those: a dollar line of 52.20 on a document changed to yen has not
+     * been priced in yen, and has to be 52.20 still if it is changed back.
+     */
+    protected function roundAmountsToCurrency(): void
+    {
+        if (! $this->pricedToTheCent || $this->pricingCurrency() !== $this->currency) {
+            return;
+        }
+
+        foreach (array_keys($this->products) as $index) {
+            // A paid invoice's line keeps the amount it was billed at.
+            if (isset($this->pricedToTheCent[$this->rowKey($index)]) && ! $this->keepsSavedPricing($index)) {
+                // As on save: an invoice line is priced from its unit price,
+                // any other keeps an amount that is not price x quantity.
+                $this->recalculateRow($index, keepAmount: $this->creating !== 'Invoice');
+            }
+        }
+
+        $this->pricedToTheCent = [];
+    }
+
+    /**
+     * What a row is known by: its key, or its index if it has none.
+     */
+    protected function rowKey($index): string
+    {
+        return (string) ($this->products[$index]['row_key'] ?? $index);
+    }
+
+    /**
+     * Put an error on each unit price the document currency cannot hold, and
+     * take it off the others. Done on every render, so it follows a price
+     * typed, a change of currency on the parent form, and a row moved or
+     * removed. The parent form's own rule is what refuses the save.
+     */
+    protected function flagPricesNotInCurrency(): void
+    {
+        $flagged = preg_grep('/^products\.[^.]+\.unit_price$/', $this->getErrorBag()->keys());
+
+        // With no keys, resetErrorBag() would clear every error.
+        if ($flagged) {
+            $this->resetErrorBag($flagged);
+        }
+
+        $carriedOverFrom = $this->pricesReadOnly() ? $this->model?->currency : null;
+
+        foreach (array_keys($this->products) as $index) {
+            if (! $this->priceFitsCurrency($index)) {
+                $this->addError("products.$index.unit_price", CurrencyPrecision::message($this->currency, $carriedOverFrom));
             }
         }
     }
@@ -689,19 +853,20 @@ class ModelProducts extends Component
     protected function recalculateProduct($index, ?Product $product, bool $keepAmount = false): void
     {
         $taxRate = $this->resolveTaxRate($product);
+        $currency = $this->pricingCurrency();
 
         if ($keepAmount) {
-            $amount = Money::toInteger($this->products[$index]['amount'] ?? 0, $this->currency) ?? 0;
-            $line = ['amount' => $amount, 'tax' => LineAmount::taxCents($amount, $taxRate, $this->currency)];
+            $amount = $this->keptAmountCents($index, $currency);
+            $line = ['amount' => $amount, 'tax' => LineAmount::taxCents($amount, $taxRate, $currency)];
         } elseif ($orderProduct = $this->invoicedOrderProduct($index)) {
             // An invoice line taking the last of an order line bills exactly
             // what is left of it, as InvoiceService does.
             $line = $orderProduct->invoiceLineCents(
                 $this->products[$index]['quantity'] ?? 1,
-                Money::toInteger($this->products[$index]['unit_price'] ?? 0, $this->currency) ?? 0,
+                Money::toInteger($this->products[$index]['unit_price'] ?? 0, $currency) ?? 0,
                 $taxRate,
                 $this->model instanceof Invoice ? $this->model->id : null,
-                $this->currency,
+                $currency,
             );
         } else {
             // In cents, the same way the CheckAmount helpers price the saved
@@ -712,13 +877,35 @@ class ModelProducts extends Component
                 $this->products[$index]['unit_price'] ?? 0,
                 $this->products[$index]['quantity'] ?? 1,
                 $taxRate,
-                $this->currency,
+                $currency,
             );
+        }
+
+        if ($currency === $this->currency) {
+            unset($this->pricedToTheCent[$this->rowKey($index)]);
+        } else {
+            $this->pricedToTheCent[$this->rowKey($index)] = true;
         }
 
         $this->products[$index]['tax_rate'] = $taxRate;
         $this->setMoney($index, 'tax_amount', $line['tax']);
         $this->setMoney($index, 'amount', $line['amount']);
+    }
+
+    /**
+     * A row's current amount in cents, rounded to the currency. One that is
+     * unit price x quantity to the cent is rounded from that product, not
+     * from the cent: 5 x 7.499 yen is 37, but by way of 37.50 it would be 38.
+     */
+    protected function keptAmountCents($index, ?string $currency): int
+    {
+        $row = $this->products[$index];
+        $priceCents = Money::toInteger($row['unit_price'] ?? 0) ?? 0;
+        $quantity = $row['quantity'] ?? 1;
+
+        return Money::toInteger($row['amount'] ?? 0) === LineAmount::amountCents($priceCents, $quantity)
+            ? LineAmount::amountCents($priceCents, $quantity, $currency)
+            : (Money::toInteger($row['amount'] ?? 0, $currency) ?? 0);
     }
 
     /**
@@ -784,10 +971,11 @@ class ModelProducts extends Component
     {
         $subTotal = 0;
         $tax = 0;
+        $currency = $this->pricingCurrency();
 
         foreach ($this->products as $product) {
-            $subTotal += Money::toInteger($product['amount'] ?? 0, $this->currency) ?? 0;
-            $tax += Money::toInteger($product['tax_amount'] ?? 0, $this->currency) ?? 0;
+            $subTotal += Money::toInteger($product['amount'] ?? 0, $currency) ?? 0;
+            $tax += Money::toInteger($product['tax_amount'] ?? 0, $currency) ?? 0;
         }
 
         $this->sub_total = round($subTotal / 100, 2);
@@ -837,6 +1025,9 @@ class ModelProducts extends Component
         unset($this->products[$index]);
         $this->products = array_values($this->products);
 
+        // The row removed may be the one whose price did not fit the currency.
+        $this->roundAmountsToCurrency();
+
         $this->recalculateTotals();
 
         $this->dispatchProductsUpdated();
@@ -871,6 +1062,8 @@ class ModelProducts extends Component
 
     public function render()
     {
+        $this->flagPricesNotInCurrency();
+
         return view('laravel-crm::livewire.model-products');
     }
 }

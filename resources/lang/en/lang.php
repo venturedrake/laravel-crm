@@ -170,6 +170,8 @@ return [
     'remaining' => 'remaining',
     'quantity_exceeds_remaining' => 'quantity cannot be more than the :remaining remaining',
     'quantity_max_3_decimals' => 'quantity can have at most 3 decimal places',
+    'currency_has_no_decimals' => ':currency has no decimals - enter a whole amount',
+    'currency_has_no_decimals_carried_over' => ':currency has no decimals - change the currency back to :source',
     'amount' => 'amount',
     'create_deal' => 'create deal',
     'create_quote' => 'create quote',

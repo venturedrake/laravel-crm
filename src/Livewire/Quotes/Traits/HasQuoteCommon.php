@@ -6,6 +6,7 @@ use Mary\Traits\Toast;
 use VentureDrake\LaravelCrm\Http\Rules\ContactEmail;
 use VentureDrake\LaravelCrm\Http\Rules\NotBeforeDate;
 use VentureDrake\LaravelCrm\Http\Rules\PhoneNumber;
+use VentureDrake\LaravelCrm\Livewire\Traits\HasLineItemPriceRules;
 use VentureDrake\LaravelCrm\Livewire\Traits\HasLineItemQuantityRules;
 use VentureDrake\LaravelCrm\Livewire\Traits\HasPdfTemplate;
 use VentureDrake\LaravelCrm\Livewire\Traits\SavesWithModelProducts;
@@ -19,6 +20,7 @@ use VentureDrake\LaravelCrm\Traits\HasCustomFormFields;
 trait HasQuoteCommon
 {
     use HasCustomFormFields;
+    use HasLineItemPriceRules;
     use HasLineItemQuantityRules;
     use HasPdfTemplate;
     use SavesWithModelProducts;
@@ -119,7 +121,7 @@ trait HasQuoteCommon
             'amount' => 'nullable|numeric',
             'issue_at' => ['nullable', 'date'],
             'expire_at' => ['nullable', 'date', new NotBeforeDate($this->issue_at, __('laravel-crm::lang.issue_date'))],
-        ], $this->lineItemQuantityRules(), $this->pdfTemplateRules(), $this->customFieldRules());
+        ], $this->lineItemQuantityRules(), $this->lineItemPriceRules(), $this->pdfTemplateRules(), $this->customFieldRules());
     }
 
     protected function messages()

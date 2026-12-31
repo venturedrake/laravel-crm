@@ -779,6 +779,34 @@ only the CRM currency, nothing changes.
   CRM currency's amount only. The new ones, such as `quotesTotals`, hold `[currency => amount x 100]`.
   `groupByGranularity()` now only counts records; use `sumByGranularity()` for amounts.
 
+### Unit prices in currencies without decimals
+
+In a currency like JPY, a line's unit price now has to be a whole amount (#177). A price such as 18.49
+was charged as ¥18 but stored as typed, so the quote no longer matched its own lines and lost its Send,
+Accept and Reject buttons. **USD, EUR, KWD and other currencies with decimals are not affected.**
+
+- **Quotes that were stuck work again after the update.** No records are changed.
+- **The quote, order, invoice and purchase order forms refuse a fraction** with an error on the line,
+  also when you change the currency of a document that has prices with cents. Prices filled in from a
+  product are rounded, so a product priced only at $18.49 fills in ¥18.
+- **An older line opens at the rounded price, and its amount is worked out again.** 25 at ¥18.49 opens as
+  25 at ¥18, ¥450, even if it was stored as ¥462. Check the total before you save. Nothing changes if
+  you do not.
+- **An order made from a quote keeps the quote's price and amount**, to the whole yen shown. If you edit
+  that order later, it is an older line like any other and is worked out again.
+- **An invoice is billed at the rounded price, as in 2.7.9.** One made from an older order of 25 at ¥18.49
+  is ¥450, even if the order was stored as ¥462. An unpaid invoice stored at more than that, by 2.7.8 or
+  earlier, becomes ¥450 when you save an edit to it. The lines of a paid invoice keep their amounts.
+- **A new order made from a quote, or a new invoice made from an order, may refuse a change of currency.**
+  Its prices cannot be edited while you create it, so if they have cents and you change USD to JPY, it
+  cannot be saved until you change the currency back.
+- **API clients: a fractional `unit_price` gets a `422`** on `line_items.N.unit_price` for quotes, orders
+  and invoices. That includes a client that reads an older line at 18.49 and sends it back in a `PUT`:
+  it has to send 18, and for a quote or order the `amount` that goes with it (450 for 25). With the old
+  amount the quote no longer matches its lines, and loses Send, Accept and Reject.
+- **Product prices and deal lines can still hold a fraction.** It is rounded when it reaches one of the
+  four documents.
+
 ### Teams installs with their own Team model
 
 The CRM used to look for existing teams only through `App\Models\Team` and `App\Team`. With a model

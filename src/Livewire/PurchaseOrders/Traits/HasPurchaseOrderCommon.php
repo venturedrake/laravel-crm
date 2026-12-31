@@ -6,6 +6,7 @@ use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 use Mary\Traits\Toast;
 use VentureDrake\LaravelCrm\Http\Rules\NotBeforeDate;
+use VentureDrake\LaravelCrm\Livewire\Traits\HasLineItemPriceRules;
 use VentureDrake\LaravelCrm\Livewire\Traits\HasLineItemQuantityRules;
 use VentureDrake\LaravelCrm\Livewire\Traits\HasPdfTemplate;
 use VentureDrake\LaravelCrm\Livewire\Traits\SavesWithModelProducts;
@@ -21,6 +22,7 @@ use VentureDrake\LaravelCrm\Traits\HasCustomFormFields;
 trait HasPurchaseOrderCommon
 {
     use HasCustomFormFields;
+    use HasLineItemPriceRules;
     use HasLineItemQuantityRules;
     use HasPdfTemplate;
     use SavesWithModelProducts;
@@ -110,7 +112,7 @@ trait HasPurchaseOrderCommon
             'delivery_address' => ['nullable', 'required_if:delivery_type,deliver', Rule::in($this->allowedDeliveryAddressIds())],
             'issue_date' => ['nullable', 'date'],
             'delivery_date' => ['nullable', 'date', new NotBeforeDate($this->issue_date, __('laravel-crm::lang.issue_date'))],
-        ], $this->lineItemQuantityRules(), $this->pdfTemplateRules(), $this->customFieldRules());
+        ], $this->lineItemQuantityRules(), $this->lineItemPriceRules(), $this->pdfTemplateRules(), $this->customFieldRules());
     }
 
     /**

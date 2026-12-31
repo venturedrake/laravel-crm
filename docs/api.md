@@ -245,6 +245,13 @@ Quote / order / invoice responses additionally carry `subtotal` and `total` (and
   `line_items.*.amount` is still required on invoice writes, but the stored line amount (and its tax) is now worked out from the line's `unit_price` and `quantity`, rounded
   to the cent. A posted amount that differs — e.g. a discounted line — is ignored; send the
   reduced `unit_price` instead. Quote and order lines still store the posted `amount`.
+- **`unit_price` has to be an amount the currency can hold.** *(Changed in the next release.)* In a
+  currency with no decimals, such as JPY, a `line_items.*.unit_price` of 18.49 is rejected with a
+  `422` on quote / order / invoice writes, and nothing is saved. The currency is the request's
+  `currency`, else the record's on a `PUT`, else `USD`. A line stored earlier at 18.49 cannot be
+  re-sent as it is: send 18, and on a quote or order an `amount` to match (450 for 25 of them). That
+  `amount` is stored as sent, and a quote whose amounts do not match its prices cannot be sent or
+  accepted. Currencies with two or three decimals are not affected.
 - **A paid invoice's totals are locked.** *(Changed in 2.7.0.)* Once an invoice
   has any `amount_paid` or a `fully_paid_at`, a `PUT` whose `line_items` would change its
   subtotal or tax is rejected with a `422` on `line_items` and nothing is saved. A line re-sent
@@ -366,7 +373,8 @@ different product, or one from another team, is a `422` on
 deleted keeps it when re-sent with the same id; a new line cannot pick a deleted variation
 (it is stored without one).
 
-`unit_price` is still whatever you send — the API does not price the line for you.
+`unit_price` is still whatever you send — the API does not price the line for you. In a currency with
+no decimals, such as JPY, it has to be a whole amount.
 
 Each line in a response carries `product_variation_id` and `variation`, both `null` when
 the line has no variation:

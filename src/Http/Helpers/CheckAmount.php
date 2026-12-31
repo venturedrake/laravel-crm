@@ -4,6 +4,7 @@ namespace VentureDrake\LaravelCrm\Http\Helpers\CheckAmount;
 
 use VentureDrake\LaravelCrm\Models\InvoiceLine;
 use VentureDrake\LaravelCrm\Support\LineAmount;
+use VentureDrake\LaravelCrm\Support\Money;
 
 /**
  * Half a cent - the smallest amount the stored integer cents can tell apart.
@@ -32,35 +33,53 @@ function matches(float $computed, $stored): bool
  * products and rounding once at the end accumulates the half-cent
  * remainders - two lines of 0.5 at $9.99 store 500 + 500 = 1000 but
  * compute 499.5 + 499.5 = 999, and the document reads as broken.
+ *
+ * $roundPrice also rounds the unit price to the currency first, as the form
+ * does before it multiplies.
  */
-function lineTotal($item, ?string $currency = null): float
+function lineTotal($item, ?string $currency = null, bool $roundPrice = false): float
 {
-    return LineAmount::amountCents($item->price, $item->quantity, $currency);
+    $price = $roundPrice ? Money::roundStored((int) $item->price, $currency) : $item->price;
+
+    return LineAmount::amountCents($price, $item->quantity, $currency);
 }
 
 /**
- * The currencies to price a document's lines in: its own, as the form and
- * the services price them now, then none (to the cent), as a line saved
- * before they rounded to a currency like JPY's whole yen was priced.
+ * The ways a document's lines may have been priced, as lineTotal()'s
+ * arguments after the item:
  *
- * @return array<int, string|null>
+ * - in its currency, from the unit price rounded to that currency. Only for a
+ *   currency like JPY that has no cents, and only different for a price
+ *   stored with a fraction, which the form charged at the rounded price: a
+ *   line of 25 at 18.49 yen was saved as 450, not 462;
+ * - in its currency, from the unit price as stored;
+ * - to the cent, as a line was priced before amounts were rounded to a
+ *   currency's smallest unit.
+ *
+ * @return array<int, array{0: string|null, 1?: bool}>
  */
-function currencies($model): array
+function pricings($model): array
 {
     $currency = $model->currency ?? null;
 
-    return $currency ? [$currency, null] : [null];
+    if (! $currency) {
+        return [[null]];
+    }
+
+    return Money::storedStep($currency) > 1
+        ? [[$currency, true], [$currency], [null]]
+        : [[$currency], [null]];
 }
 
 function subTotal($model): bool
 {
     $items = \VentureDrake\LaravelCrm\Http\Helpers\CheckAmount\getItems($model);
 
-    foreach (currencies($model) as $currency) {
+    foreach (pricings($model) as $pricing) {
         $total = 0;
 
         foreach ($items ?? [] as $item) {
-            $total += lineTotal($item, $currency);
+            $total += lineTotal($item, ...$pricing);
         }
 
         if (matches($total, $model->subtotal)) {
@@ -68,7 +87,34 @@ function subTotal($model): bool
         }
     }
 
-    return false;
+    $total = linesTotal($model, $items);
+
+    return $total !== null && matches($total, $model->subtotal);
+}
+
+/**
+ * The sum of the stored line amounts, when each one is right in one of the
+ * ways it may have been priced - or null when any is not.
+ *
+ * The lines need not all have been priced the same way. Where one line of an
+ * older yen quote was edited in 2.7.9, that line was priced from the rounded
+ * price and the others were left as they were.
+ */
+function linesTotal($model, $items): ?float
+{
+    $total = 0.0;
+
+    foreach ($items ?? [] as $item) {
+        $priced = array_filter(pricings($model), fn ($pricing) => matches(lineTotal($item, ...$pricing), $item->amount));
+
+        if (! $priced) {
+            return null;
+        }
+
+        $total += $item->amount;
+    }
+
+    return $total;
 }
 
 function tax($model): bool
@@ -86,11 +132,11 @@ function total($model): bool
 {
     $items = \VentureDrake\LaravelCrm\Http\Helpers\CheckAmount\getItems($model);
 
-    foreach (currencies($model) as $currency) {
+    foreach (pricings($model) as $pricing) {
         $total = 0;
 
         foreach ($items ?? [] as $item) {
-            $total += lineTotal($item, $currency);
+            $total += lineTotal($item, ...$pricing);
         }
 
         $total = $total - $model->discount + $model->tax + $model->adjustments;
@@ -100,7 +146,9 @@ function total($model): bool
         }
     }
 
-    return false;
+    $total = linesTotal($model, $items);
+
+    return $total !== null && matches($total - $model->discount + $model->tax + $model->adjustments, $model->total);
 }
 
 function lineAmount($item): bool
@@ -109,8 +157,8 @@ function lineAmount($item): bool
         return false;
     }
 
-    foreach (currencies($item) as $currency) {
-        if (matches(lineTotal($item, $currency), $item->amount)) {
+    foreach (pricings($item) as $pricing) {
+        if (matches(lineTotal($item, ...$pricing), $item->amount)) {
             return true;
         }
     }

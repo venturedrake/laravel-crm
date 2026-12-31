@@ -187,7 +187,7 @@ class InvoiceService
                                 }
 
                                 // On a paid invoice a line re-sent at its saved price and
-                                // quantity keeps its saved amount and tax. Repricing it
+                                // quantity keeps its saved price, amount and tax. Repricing it
                                 // would tax it at the product's current rate, and the
                                 // form re-sends every line - so a rate change since the
                                 // invoice was paid would have the lock refuse an edit to
@@ -195,15 +195,14 @@ class InvoiceService
                                 // the lock judges the result.
                                 // The order line is the one the line was saved
                                 // against, never one the request names.
-                                $pricing = $settled && $this->lineUnchanged($line, $invoiceLine)
+                                $pricing = $settled && $this->lineUnchanged($line, $invoiceLine, $request->currency)
                                     ? []
-                                    : [...$this->lineValues($line, $taxRate, $invoiceLine->orderProduct, $invoice->id, $request->currency), 'tax_rate' => $taxRate ?? 0];
+                                    : ['price' => $line['unit_price'], ...$this->lineValues($line, $taxRate, $invoiceLine->orderProduct, $invoice->id, $request->currency), 'tax_rate' => $taxRate ?? 0];
 
                                 $invoiceLine->update([
                                     'product_id' => $line['id'],
                                     'product_variation_id' => $this->variationIdFor($line['id'], $line['product_variation_id'] ?? null, $invoiceLine->product_variation_id),
                                     'quantity' => $line['quantity'],
-                                    'price' => $line['unit_price'],
                                     ...$pricing,
                                     'currency' => $request->currency,
                                     'comments' => $line['comments'],
@@ -414,12 +413,13 @@ class InvoiceService
 
     /**
      * Whether a line was re-sent at the product, price and quantity it was
-     * saved with, so its saved amount and tax still stand.
+     * saved with, so its saved amount and tax still stand. A yen line saved
+     * at 18.49 comes back from the form at 18: see InvoiceLine::isPricedAt().
      */
-    protected function lineUnchanged(array $line, InvoiceLine $invoiceLine): bool
+    protected function lineUnchanged(array $line, InvoiceLine $invoiceLine, ?string $currency = null): bool
     {
         return (string) $line['id'] === (string) $invoiceLine->product_id
-            && Money::toInteger($line['unit_price'] ?? null) === (int) $invoiceLine->getRawOriginal('price')
+            && $invoiceLine->isPricedAt($line['unit_price'] ?? null, $currency)
             && Quantity::equals($line['quantity'], $invoiceLine->quantity);
     }
 

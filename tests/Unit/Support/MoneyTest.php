@@ -87,3 +87,33 @@ test('money rounds a stored amount to the currency step', function () {
         ->and(Money::roundStored(2049, 'JPY'))->toBe(2000)
         ->and(Money::roundStored(2049, 'USD'))->toBe(2049);
 });
+
+test('money knows whether a currency can hold an amount', function ($value, ?string $currency, bool $fits) {
+    expect(Money::fitsCurrency($value, $currency))->toBe($fits);
+})->with([
+    'a fraction of a yen' => [18.49, 'JPY', false],
+    'a fraction of a yen, masked' => ['1,234.50', 'JPY', false],
+    'whole yen' => ['18.00', 'JPY', true],
+    'lower case code' => ['18.49', 'jpy', false],
+    'cents' => ['18.49', 'USD', true],
+    'thousandths, kept to 2 decimals' => ['18.495', 'KWD', true],
+    'unknown currency' => ['18.49', 'XYZ', true],
+    'no currency' => ['18.49', null, true],
+    'blank currency' => ['18.49', '', true],
+    'blank' => ['', 'JPY', true],
+    'null' => [null, 'JPY', true],
+    'too large to store' => [1e30, 'JPY', true],
+    'too large to store, negative' => [-1e30, 'JPY', true],
+    'too large to store, in dollars' => [1e30, 'USD', true],
+    'infinite' => [INF, 'JPY', true],
+]);
+
+test('money knows whether two codes are the same currency', function (?string $a, ?string $b, bool $same) {
+    expect(Money::sameCurrency($a, $b))->toBe($same);
+})->with([
+    'the same' => ['JPY', 'JPY', true],
+    'in another case' => ['jpy', 'JPY', true],
+    'different' => ['USD', 'JPY', false],
+    'one not recorded' => [null, 'JPY', true],
+    'one blank' => ['JPY', '', true],
+]);
