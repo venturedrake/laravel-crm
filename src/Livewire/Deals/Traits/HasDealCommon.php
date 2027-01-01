@@ -58,7 +58,7 @@ trait HasDealCommon
 
     public $address_postcode;
 
-    public $address_country = 'United States';
+    public $address_country;
 
     public $title;
 
