@@ -65,6 +65,11 @@ class OrderCreate extends Component
                     $this->currency = $quote->currency;
 
                     $this->prefillAddressesFrom($quote->organization);
+
+                    // Hidden fields cannot be checked or edited, so they are not copied.
+                    if ($this->orderForm()->shows('custom_fields')) {
+                        $this->prefillCustomFieldsFrom($quote);
+                    }
                 }
                 break;
 
