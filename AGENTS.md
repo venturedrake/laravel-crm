@@ -119,7 +119,7 @@ Form-specific traits live in `src/Livewire/Traits/`:
 - **Icons**: ForkAwesome (`<x-forkawesome-*>`), Boxicons (`<x-bx-*>`), FontAwesome (`<x-far-*>` / `<x-fas-*>`)
 - **JS globals**: `sortablejs` (kanban drag-and-drop), `vanilla-picker` (color picker), `chart.js` v4 (dashboard charts), and `tinymce` v7 (rich-text editor for email campaigns/templates) exposed on `window` via `resources/js/app.js`
 - All translatable strings use `__('laravel-crm::lang.key')` with `ucfirst()` — add keys to `resources/lang/`
-- **Blade components** registered with `crm-` prefix: `crm-header`, `crm-delete-confirm`, `crm-board-card-menu`, `crm-index-toggle`, `crm-phones`, `crm-emails`, `crm-addresses`, `crm-note`, `crm-app-layout`, `crm-timeline-item`, `crm-custom-fields`, `crm-custom-field-values` — view components in `src/View/Components/`
+- **Blade components** registered with `crm-` prefix: `crm-header`, `crm-delete-confirm`, `crm-board-card-menu`, `crm-index-toggle`, `crm-phones`, `crm-emails`, `crm-addresses`, `crm-searchable-select` (long fixed lists such as countries), `crm-note`, `crm-app-layout`, `crm-timeline-item`, `crm-custom-fields`, `crm-custom-field-values` — view components in `src/View/Components/`
 - **Global helpers** autoloaded via `composer.json` `files` array in `src/Http/Helpers/`: `SelectOptions`, `PersonName`, `AddressLine`, `AutoComplete`, `CheckAmount`, `Validate`, `PublicProperties`
 
 ## Routing & Access Control

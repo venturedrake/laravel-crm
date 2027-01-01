@@ -36,7 +36,7 @@
                     <x-mary-input wire:model="addresses.shipping.code" label="{{ ucfirst(__('laravel-crm::lang.postcode')) }}" />
                 </div>
                 <div class="col-span-6">
-                    <x-mary-select wire:model="addresses.shipping.country" label="{{ ucfirst(__('laravel-crm::lang.country')) }}" :options="$countries" required />
+                    <x-crm-searchable-select wire:model="addresses.shipping.country" label="{{ ucfirst(__('laravel-crm::lang.country')) }}" :options="$countries" required />
                 </div>
             </div>
         </div>

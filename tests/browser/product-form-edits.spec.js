@@ -5,8 +5,18 @@ import { test, expect } from '@playwright/test';
 // the response was made from.
 const variation = (index, name) => `input[wire\\:model="variations.${index}.${name}"]`;
 const productPrice = 'input[wire\\:model="unit_price"]';
-const currencySelect = 'select[wire\\:model\\.live="currency"]';
 const taxRateSelect = 'select[wire\\:model\\.live="tax_rate_id"]';
+
+// The currency is a searchable select: type the code and take the match.
+async function pickCurrency(scope, code) {
+    const currency = scope.locator('[role=combobox][aria-label="Currency"]');
+    await currency.click();
+    await currency.fill(code);
+    await currency.press('Enter');
+    await expect(currency).toHaveValue(new RegExp(`\\(${code}\\)$`));
+}
+
+const pickTaxRate = (scope, label) => scope.locator(taxRateSelect).selectOption({ label });
 
 async function start(page) {
     await page.request.get('/fixture/start');
@@ -58,14 +68,14 @@ async function newProduct(page, name) {
     }
 }
 
-for (const [label, select, option] of [['currency', currencySelect, 'EUR'], ['tax rate', taxRateSelect, { label: 'GST' }]]) {
+for (const [label, pick, option] of [['currency', pickCurrency, 'EUR'], ['tax rate', pickTaxRate, 'GST']]) {
     for (const timing of ['after', 'before']) {
         test(`create keeps variation edits made during a ${label} change, saved ${timing} its response`, async ({ page }) => {
             await start(page);
             const name = `Created ${label} ${timing}`;
             await newProduct(page, name);
             const { sent, release } = await holdNextRequest(page);
-            await page.locator(select).selectOption(option);
+            await pick(page, option);
             await sent;
             await page.locator(variation(0, 'unit_price')).fill('99.00');
             await page.locator(variation(1, 'code')).fill('LARGE-1');
@@ -92,7 +102,7 @@ for (const [label, select, option] of [['currency', currencySelect, 'EUR'], ['ta
         await page.goto(`/fixture/product-edit/${product.id}`);
         await expect(page.locator(variation(0, 'unit_price'))).toHaveValue('11');
         const { sent, release } = await holdNextRequest(page);
-        await page.locator(select).selectOption(option);
+        await pick(page, option);
         await sent;
         await page.locator(variation(0, 'unit_price')).fill('99.00');
         await release();
@@ -126,7 +136,7 @@ test('a price typed while its row is being moved stays with the row', async ({ p
 test.describe('a price rounded by the currency change', () => {
     async function dinarPrices(page, name) {
         await newProduct(page, name);
-        await page.locator(currencySelect).selectOption('KWD');
+        await pickCurrency(page, 'KWD');
         await expect(page.locator(productPrice)).toHaveAttribute('data-decimals', '3');
         for (const input of [productPrice, variation(0, 'unit_price')]) {
             await page.locator(input).fill('');
@@ -139,7 +149,7 @@ test.describe('a price rounded by the currency change', () => {
         await start(page);
         await dinarPrices(page, 'Dinar retyped');
         const { sent, release } = await holdNextRequest(page);
-        await page.locator(currencySelect).selectOption('USD');
+        await pickCurrency(page, 'USD');
         await sent;
         await page.locator(productPrice).fill('5.00');
         await page.locator(variation(0, 'unit_price')).fill('6.00');
@@ -156,7 +166,7 @@ test.describe('a price rounded by the currency change', () => {
         await start(page);
         await dinarPrices(page, 'Dinar tabbed');
         const { sent, release } = await holdNextRequest(page);
-        await page.locator(currencySelect).selectOption('USD');
+        await pickCurrency(page, 'USD');
         await sent;
         for (const input of [productPrice, variation(0, 'unit_price')]) {
             await page.locator(input).focus();
@@ -187,7 +197,7 @@ test('the create-product drawer of a quote keeps a price typed during a currency
         await drawer.locator(variation(index, 'unit_price')).fill(price);
     }
     const { sent, release } = await holdNextRequest(page);
-    await drawer.locator(currencySelect).selectOption('EUR');
+    await pickCurrency(drawer, 'EUR');
     await sent;
     await drawer.locator(variation(0, 'unit_price')).fill('99.00');
     await release();

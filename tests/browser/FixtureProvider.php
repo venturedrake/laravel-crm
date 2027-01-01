@@ -211,7 +211,32 @@ class FixtureProvider extends ServiceProvider
             Route::get('/fixture/organization-result/{name}', function ($name) {
                 $organization = Organization::where('name', $name)->latest('id')->first();
 
-                return ['id' => $organization?->id, 'annualRevenue' => $organization?->getRawOriginal('annual_revenue')];
+                return [
+                    'id' => $organization?->id, 'annualRevenue' => $organization?->getRawOriginal('annual_revenue'),
+                    'addresses' => $organization?->addresses()->orderBy('id')->get(['line1', 'country']),
+                ];
+            });
+            // An organization and an order whose stored country is not one of
+            // the options, or is missing. On the order it is the address in
+            // the tab that is not open.
+            Route::get('/fixture/stored-country/{country?}', function ($country = null) {
+                $organization = Organization::create(['name' => 'Stored country org']);
+                $organization->addresses()->create(['external_id' => Str::uuid()->toString(), 'line1' => 'Old street', 'country' => $country]);
+                $order = Order::create(['currency' => 'USD', 'organization_id' => $organization->id]);
+                foreach (['Billing' => 'Australia', 'Shipping' => $country] as $type => $value) {
+                    $order->addresses()->create([
+                        'external_id' => Str::uuid()->toString(), 'line1' => 'Old street', 'country' => $value,
+                        'address_type_id' => AddressType::firstOrCreate(['name' => $type])->id,
+                    ]);
+                }
+
+                return ['organization' => $organization->id, 'order' => $order->id];
+            });
+            Route::get('/fixture/stored-country-result/{organization}/{order}', function (Organization $organization, Order $order) {
+                return [
+                    'description' => $organization->description, 'country' => $organization->addresses()->value('country'),
+                    'reference' => $order->reference, 'countries' => $order->addresses()->orderBy('id')->pluck('country'),
+                ];
             });
             // Issue #161: two files on a quote, each with the Activity row
             // FileRelated::save() logs, so the activity tabs list each file

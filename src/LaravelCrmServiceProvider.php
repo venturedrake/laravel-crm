@@ -465,6 +465,7 @@ use VentureDrake\LaravelCrm\View\Components\PdfPreview;
 use VentureDrake\LaravelCrm\View\Components\PdfPreviewButton;
 use VentureDrake\LaravelCrm\View\Components\Phones;
 use VentureDrake\LaravelCrm\View\Components\RecordLink;
+use VentureDrake\LaravelCrm\View\Components\SearchableSelect;
 use VentureDrake\LaravelCrm\View\Components\TimelineItem;
 use VentureDrake\LaravelCrm\View\Components\XeroIcon;
 use VentureDrake\LaravelCrm\View\Composers\SettingsComposer;
@@ -955,6 +956,7 @@ class LaravelCrmServiceProvider extends ServiceProvider
         Blade::component('crm-phones', Phones::class);
         Blade::component('crm-emails', Emails::class);
         Blade::component('crm-addresses', Addresses::class);
+        Blade::component('crm-searchable-select', SearchableSelect::class);
         Blade::component('crm-timeline-item', TimelineItem::class);
         Blade::component('crm-custom-fields', CustomFields::class);
         Blade::component('crm-custom-field-values', CustomFieldValues::class);

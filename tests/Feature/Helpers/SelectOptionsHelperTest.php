@@ -6,6 +6,9 @@ use VentureDrake\LaravelCrm\Models\Organization;
 use VentureDrake\LaravelCrm\Models\Person;
 use VentureDrake\LaravelCrm\Models\Product;
 
+use function VentureDrake\LaravelCrm\Http\Helpers\SelectOptions\countries;
+use function VentureDrake\LaravelCrm\Http\Helpers\SelectOptions\currencies;
+use function VentureDrake\LaravelCrm\Http\Helpers\SelectOptions\currencyOptions;
 use function VentureDrake\LaravelCrm\Http\Helpers\SelectOptions\dateFormats;
 use function VentureDrake\LaravelCrm\Http\Helpers\SelectOptions\emailTypes;
 use function VentureDrake\LaravelCrm\Http\Helpers\SelectOptions\fieldModels;
@@ -70,4 +73,26 @@ test('field models lists supported entities', function () {
         ->toHaveKey(Person::class)
         ->toHaveKey(Organization::class)
         ->toHaveKey(Product::class);
+});
+
+// Issue #172: both lists were in ISO code order, so Switzerland (CH) was
+// listed between the Republic of the Congo and Ivory Coast.
+test('countries are sorted by the name shown', function () {
+    $names = array_column(countries(), 'name');
+    $switzerland = array_search('Switzerland', $names, true);
+
+    expect(array_is_list(countries()))->toBeTrue()
+        ->and(array_slice($names, $switzerland - 1, 3))->toBe(['Sweden', 'Switzerland', 'Syria'])
+        ->and(array_slice($names, 0, 3))->toBe(['Afghanistan', 'Åland Islands', 'Albania'])
+        ->and(countries()[$switzerland])->toBe(['id' => 'Switzerland', 'name' => 'Switzerland']);
+});
+
+test('currencies are sorted by the name shown and keep their ISO keys', function () {
+    $currencies = currencies();
+    $codes = array_keys($currencies);
+
+    expect($currencies['CHF'])->toBe('Swiss Franc (CHF)')
+        ->and($codes[array_search('CHF', $codes, true) - 1])->toBe('SEK')
+        ->and(array_column(currencyOptions(), 'id'))->toBe($codes)
+        ->and(array_column(currencyOptions(), 'name'))->toBe(array_values($currencies));
 });

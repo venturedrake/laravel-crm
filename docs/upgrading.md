@@ -831,6 +831,23 @@ the API rounded it to 3.46. It is now **refused with an error** instead (#179).
   deploy skips the composer hook, run `php artisan laravelcrm:upgrade`. The new product form needs it to
   keep a price that is typed just after the currency or the tax rate is changed.
 
+### Custom fields on an order made from a quote
+
+A new order made from a quote now starts with the quote's custom field values (#183). They can be changed
+before you save, and the quote itself is not changed.
+
+- **Only a field attached to both quotes and orders is copied.** To share one, open it under the custom
+  fields settings and tick both **Quotes** and **Orders** under **Attached to**.
+- **Separate fields with the same label are not matched.** If you have one "Project Code" for quotes and
+  another for orders, attach one of them to both. Existing records get that field's default, not the value
+  of the other field. Detaching or deleting the other field also deletes the values stored in it, so copy
+  any you need first.
+- **A field left blank or unticked on the quote stays that way on the order**, even if it has a default.
+- **An option that has been deleted since is not copied.** A select or radio then has its default.
+- **A value that no longer fits the field is not copied**, for example text stored before the field was
+  changed to a date. The order then starts with the field's default.
+- Existing orders and the API are not affected.
+
 ### SMS opt-out text and unsupported placeholders
 
 Every campaign SMS ends with "Reply STOP to opt out or visit" and an unsubscribe link. If the message has
@@ -912,6 +929,29 @@ If no model is found, the command says so and the step stays pending, also on in
 earlier release marked it as done. Set `LARAVEL_CRM_HOST_TEAM_MODEL` and run it again. The same happens
 if your teams table cannot be read yet because its migration is still pending: the update finishes,
 and the next one after `migrate` does the step.
+
+### Searchable country and currency dropdowns
+
+Country and currency dropdowns are now sorted by name and can be searched by typing. Stored values do
+not change, and the assets did not have to be rebuilt.
+
+If you have published the CRM's views, a copy of one of these keeps working, with a plain dropdown in the
+new order. Re-publish it, or copy the `<x-crm-searchable-select>` line, to get the search:
+
+- `components/addresses.blade.php`
+- `livewire/model-addresses.blade.php`
+- `livewire/deals/deal-form.blade.php`
+- `livewire/deliveries/delivery-form.blade.php`
+- `livewire/invoices/invoice-form.blade.php`
+- `livewire/leads/lead-form.blade.php`
+- `livewire/orders/order-form.blade.php`
+- `livewire/orders/partials/order-address-fields.blade.php`
+- `livewire/products/product-form.blade.php`
+- `livewire/purchase-orders/purchase-order-form.blade.php`
+- `livewire/quotes/quote-form.blade.php`
+- `livewire/settings/setting-edit.blade.php`
+
+`components/searchable-select.blade.php` is new.
 
 ---
 
@@ -1626,7 +1666,8 @@ clearing it, so an order's description, labels, custom field values and any addr
 type survive an edit, and so does a delivery's `delivered_on`. With `unallocated_owner` off, editing
 an order with no owner presets the select to the signed-in user, and the owner becomes required.
 `addresses` names `Billing` / `Shipping` address types, not ids. An order created from a quote still
-copies the quote's description when the field is hidden. The REST API is not affected by any of
+copies the quote's description when the field is hidden, but not its custom field values when
+`custom_fields` is off. The REST API is not affected by any of
 these keys.
 
 `delivery_expected_label` must be a key in the `laravel-crm::lang` file. `delivery_expected` and

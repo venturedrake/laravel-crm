@@ -85,9 +85,9 @@
                                 </div>
                                 <x-mary-file wire:model="logoFile" />
                             </fieldset>
-                            <x-mary-select wire:model="country" label="{{ ucfirst(__('laravel-crm::lang.country')) }}" :options="$countries" required />
+                            <x-crm-searchable-select wire:model="country" label="{{ ucfirst(__('laravel-crm::lang.country')) }}" :options="$countries" required />
                             <x-mary-select wire:model="language" label="{{ ucfirst(__('laravel-crm::lang.language')) }}" :options="$languages" required />
-                            <x-mary-select wire:model="currency" label="{{ ucfirst(__('laravel-crm::lang.currency')) }}" :options="$currencies" required />
+                            <x-crm-searchable-select wire:model="currency" label="{{ ucfirst(__('laravel-crm::lang.currency')) }}" :options="$currencies" required />
                             <x-mary-select wire:model="timezone" label="{{ ucfirst(__('laravel-crm::lang.timezone')) }}" :options="$timezones" required />
                             <x-mary-select wire:model="dateFormat" label="{{ ucfirst(__('laravel-crm::lang.date_format')) }}" :options="$dateFormats" required />
                             <x-mary-select wire:model="timeFormat" label="{{ ucfirst(__('laravel-crm::lang.time_format')) }}" :options="$timeFormats" required />

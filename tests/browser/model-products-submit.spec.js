@@ -666,17 +666,22 @@ test.describe('issue #179: a third decimal of a dinar', () => {
         await start(page);
         await page.goto('/fixture/product-create');
         const price = page.locator('input[wire\\:model="unit_price"]');
-        const currency = page.locator('select[wire\\:model\\.live="currency"]');
+        const currency = page.locator('[role=combobox][aria-label="Currency"]');
+        const pick = async code => {
+            await currency.click();
+            await currency.fill(code);
+            await currency.press('Enter');
+        };
         await retype(price, '3.456');
         await expect(price).toHaveValue('3.45');
-        await currency.selectOption('KWD');
+        await pick('KWD');
         await expect(price).toHaveAttribute('data-decimals', '3');
         await retype(price, '3.456');
         await expect(price).toHaveValue('3.456');
         await page.locator('input[wire\\:model="name"]').fill('Dinar product');
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         await expect(page.getByText(tooFine)).toBeVisible();
-        await currency.selectOption('USD');
+        await pick('USD');
         await expect(price).toHaveAttribute('data-decimals', '2');
         await expect(price).toHaveValue('3.46');
     });

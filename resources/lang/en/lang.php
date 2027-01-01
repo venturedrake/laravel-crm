@@ -899,6 +899,7 @@ return [
     'open' => 'open',
     'my_activity' => 'my activity',
     'all_activity' => 'all activity',
+    'no_results_found' => 'no results found',
     'no_activities' => 'no activities found',
     'all' => 'all',
     'back' => 'back',
