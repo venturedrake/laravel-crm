@@ -17,6 +17,7 @@ use VentureDrake\LaravelCrm\Livewire\Invoices\InvoiceEdit;
 use VentureDrake\LaravelCrm\Livewire\ModelProducts;
 use VentureDrake\LaravelCrm\Livewire\Orders\OrderCreate;
 use VentureDrake\LaravelCrm\Livewire\PurchaseOrders\PurchaseOrderCreate;
+use VentureDrake\LaravelCrm\Livewire\Quotes\QuoteCreate;
 use VentureDrake\LaravelCrm\Models\Deal;
 use VentureDrake\LaravelCrm\Models\Invoice;
 use VentureDrake\LaravelCrm\Models\Order;
@@ -35,6 +36,7 @@ use function VentureDrake\LaravelCrm\Http\Helpers\CheckAmount\total;
 
 beforeEach(function () {
     $this->actingAsUserWithPermissions([
+        'view crm quotes', 'create crm quotes', 'edit crm quotes',
         'view crm orders', 'create crm orders', 'edit crm orders',
         'view crm invoices', 'create crm invoices', 'edit crm invoices',
         'view crm purchase orders', 'create crm purchase orders', 'edit crm purchase orders',
@@ -44,7 +46,7 @@ beforeEach(function () {
     Setting::updateOrCreate(['name' => 'team'], ['value' => 'related']);
     app('laravel-crm.settings')->forgetCache();
 
-    foreach ([Order::class, Invoice::class, PurchaseOrder::class] as $model) {
+    foreach ([Quote::class, Order::class, Invoice::class, PurchaseOrder::class] as $model) {
         Pipeline::create(['external_id' => Str::uuid()->toString(), 'name' => class_basename($model), 'model' => $model])
             ->pipelineStages()->create(['external_id' => Str::uuid()->toString(), 'name' => 'Draft', 'order' => 0]);
     }
@@ -548,3 +550,124 @@ test('a quote made from a deal opens at whole yen prices', function () {
         ->assertSet('products.0.amount', 450)
         ->assertSet('total', 450.0);
 });
+
+/*
+ * Issue #179: amounts are stored to 2 decimals, so a third decimal of a dinar
+ * is refused rather than rounded away.
+ */
+
+dataset('priced forms', [
+    'quote' => [QuoteCreate::class, Quote::class, 'quoteProducts'],
+    'order' => [OrderCreate::class, Order::class, 'orderProducts'],
+    'invoice' => [InvoiceCreate::class, Invoice::class, 'invoiceLines'],
+    'purchase order' => [PurchaseOrderCreate::class, PurchaseOrder::class, 'purchaseOrderLines'],
+]);
+
+function precisionForm(string $form, string $currency)
+{
+    $component = Livewire::test($form)
+        ->set('organization_id', test()->customer->id)
+        ->set('organization_name', test()->customer->name)
+        ->set('currency', $currency);
+
+    return $form === QuoteCreate::class ? $component->set('title', 'Precision quote') : $component;
+}
+
+test('each form refuses a third decimal of a dinar and takes two', function (string $form, string $model, string $relation) {
+    $this->product->update(['tax_rate' => 10]);
+
+    $lines = Livewire::test(ModelProducts::class, ['currency' => 'KWD', 'creating' => class_basename($model), 'from' => null])
+        ->set('products.0.id', $this->product->id)
+        ->set('products.0.quantity', 10)
+        ->set('products.0.unit_price', '3.456')
+        ->assertHasErrors('products.0.unit_price')
+        ->assertSee('KWD amounts can have at most 2 decimal places')
+        // Still there to be corrected.
+        ->assertSet('products.0.unit_price', '3.456');
+
+    $component = precisionForm($form, 'KWD');
+
+    savePrecisionLines($component, $lines)->assertHasErrors('products.0.unit_price');
+
+    expect($model::count())->toBe(0);
+
+    savePrecisionLines($component, $lines->set('products.0.unit_price', '3.450')->assertHasNoErrors())->assertHasNoErrors();
+
+    $document = $model::sole();
+    $line = $document->{$relation}()->sole();
+
+    expect((int) $line->price)->toBe(345)
+        ->and((int) $line->amount)->toBe(3450)
+        ->and((int) $line->tax_amount)->toBe(345)
+        ->and((int) $document->total)->toBe(3795)
+        ->and(lineAmount($line))->toBeTrue();
+
+    Livewire::test(ModelProducts::class, ['model' => $document->fresh(), 'currency' => 'KWD', 'creating' => class_basename($model), 'from' => null])
+        ->assertHasNoErrors()
+        ->assertSet('products.0.unit_price', 3.45)
+        ->assertSet('products.0.amount', 34.5)
+        ->assertSet('total', 37.95);
+})->with('priced forms');
+
+test('a dollar price is still rounded to the cent, not refused', function (string $form, string $model, string $relation) {
+    $lines = Livewire::test(ModelProducts::class, ['currency' => 'USD', 'creating' => class_basename($model), 'from' => null])
+        ->set('products.0.id', $this->product->id)
+        ->set('products.0.quantity', 10)
+        ->set('products.0.unit_price', '3.456')
+        ->assertHasNoErrors();
+
+    savePrecisionLines(precisionForm($form, 'USD'), $lines)->assertHasNoErrors();
+
+    expect((int) $model::sole()->{$relation}()->sole()->price)->toBe(346)
+        ->and((int) $model::sole()->total)->toBe(3460);
+})->with('priced forms');
+
+test('a dinar price changed to dollars is held as the field shows it', function () {
+    Livewire::test(PrecisionModelProducts::class, ['currency' => 'KWD', 'creating' => 'Order', 'from' => null])
+        ->set('products.0.id', $this->product->id)
+        ->set('products.0.quantity', 10)
+        ->set('products.0.unit_price', '3.456')
+        ->assertHasErrors('products.0.unit_price')
+        ->set('currency', 'USD')
+        ->assertHasNoErrors()
+        ->assertSet('products.0.unit_price', 3.46)
+        ->assertSet('products.0.amount', 34.6);
+});
+
+// round(1.005, 2) is 1.01 from PHP 8.4, and round(1.005 * 100) is 100: with the
+// price cut one way and the amount worked out the other, the quote could not
+// be accepted.
+test('a dinar price changed to dollars and saved agrees with its amount', function (string $form, string $model, string $relation, string $price) {
+    $lines = Livewire::test(PrecisionModelProducts::class, ['currency' => 'KWD', 'creating' => class_basename($model), 'from' => null])
+        ->set('products.0.id', $this->product->id)
+        ->set('products.0.quantity', 10)
+        ->set('products.0.unit_price', $price)
+        ->assertHasErrors('products.0.unit_price')
+        ->set('currency', 'USD')
+        ->assertHasNoErrors();
+
+    $row = $lines->get('products.0');
+    expect(round($row['unit_price'] * 10, 2))->toBe((float) $row['amount']);
+
+    savePrecisionLines(precisionForm($form, 'USD'), $lines)->assertHasNoErrors();
+
+    $document = $model::sole();
+    $line = $document->{$relation}()->sole();
+
+    expect((int) $line->amount)->toBe((int) $line->price * 10)
+        ->and((int) $document->subtotal)->toBe((int) $line->amount)
+        ->and((int) $document->total)->toBe((int) $line->amount)
+        ->and(lineAmount($line))->toBeTrue();
+
+    // These two checks only read the lines of a quote or an order.
+    if (in_array($model, [Quote::class, Order::class], true)) {
+        expect(subTotal($document))->toBeTrue()->and(total($document))->toBeTrue();
+    }
+})->with('priced forms')->with(['1.005', '2.135', '3.456']);
+
+test('the price input takes a third decimal only in a currency that has one', function (string $currency, int $decimals) {
+    Livewire::test(PrecisionModelProducts::class, ['currency' => $currency === 'KWD' ? 'USD' : 'KWD', 'creating' => 'Order', 'from' => null])
+        ->set('currency', $currency)
+        ->assertSeeHtml('data-decimals="'.$decimals.'"')
+        ->assertDontSeeHtml('data-decimals="'.($decimals === 3 ? 2 : 3).'"');
+})->with([['KWD', 3], ['USD', 2], ['JPY', 2]]);

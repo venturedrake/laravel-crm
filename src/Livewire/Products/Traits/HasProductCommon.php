@@ -2,11 +2,14 @@
 
 namespace VentureDrake\LaravelCrm\Livewire\Products\Traits;
 
+use Illuminate\Support\Str;
 use Mary\Traits\Toast;
+use VentureDrake\LaravelCrm\Http\Rules\CurrencyPrecision;
 use VentureDrake\LaravelCrm\Models\Product;
 use VentureDrake\LaravelCrm\Models\ProductCategory;
 use VentureDrake\LaravelCrm\Models\TaxRate;
 use VentureDrake\LaravelCrm\Services\ProductService;
+use VentureDrake\LaravelCrm\Support\Money;
 use VentureDrake\LaravelCrm\Traits\HasCustomFormFields;
 
 trait HasProductCommon
@@ -52,8 +55,10 @@ trait HasProductCommon
 
     /**
      * Variation rows edited in the product form, in display order. Each row is
-     * ['id' => ?int, 'name', 'code', 'barcode', 'unit_price', 'active'];
-     * ProductService::syncVariations() persists them on save.
+     * ['row_key', 'id' => ?int, 'name', 'code', 'barcode', 'unit_price',
+     * 'active']; ProductService::syncVariations() persists them on save. The
+     * row key is not saved: the browser follows a row by it when rows are
+     * moved or removed while a value is being typed.
      */
     public array $variations = [];
 
@@ -62,15 +67,41 @@ trait HasProductCommon
         return Product::class;
     }
 
+    /**
+     * The currency the prices on the form are saved in.
+     */
+    public function priceCurrency(): ?string
+    {
+        return $this->currency;
+    }
+
+    /**
+     * A price typed to 3 decimals in a currency that has them is shown to 2
+     * once the currency is changed, so that is what the form has to hold.
+     */
+    public function updatedCurrency(): void
+    {
+        $currency = $this->priceCurrency();
+
+        $this->unit_price = Money::withoutExcessDecimals($this->unit_price, $currency);
+
+        foreach ($this->variations as $index => $row) {
+            $this->variations[$index]['unit_price'] = Money::withoutExcessDecimals($row['unit_price'] ?? null, $currency);
+        }
+    }
+
     protected function rules()
     {
+        $storable = CurrencyPrecision::storedOnly($this->priceCurrency());
+
         return array_merge([
             'name' => 'required|max:255',
+            'unit_price' => $storable,
             'variations' => 'array',
             'variations.*.name' => 'required|max:255',
             'variations.*.code' => 'nullable|max:255',
             'variations.*.barcode' => 'nullable|max:255',
-            'variations.*.unit_price' => 'nullable|numeric|min:0',
+            'variations.*.unit_price' => ['nullable', 'numeric', 'min:0', ...$storable],
             'variations.*.active' => 'boolean',
         ], $this->customFieldRules());
     }
@@ -143,6 +174,7 @@ trait HasProductCommon
     public function addVariation(): void
     {
         $this->variations[] = [
+            'row_key' => (string) Str::uuid(),
             'id' => null,
             'name' => '',
             'code' => null,
@@ -201,6 +233,7 @@ trait HasProductCommon
                 $price = $variation->priceFor($currency);
 
                 return [
+                    'row_key' => (string) Str::uuid(),
                     'id' => $variation->id,
                     'name' => $variation->name,
                     'code' => $variation->code,

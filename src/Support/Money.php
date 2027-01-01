@@ -8,6 +8,12 @@ use Money\Currency;
 class Money
 {
     /**
+     * The most decimals an amount is stored with, whatever the currency: it
+     * is kept as the amount x 100.
+     */
+    public const STORED_DECIMALS = 2;
+
+    /**
      * Normalise a user supplied money value to a float.
      *
      * Money inputs are masked in the UI ($money) so they arrive as formatted
@@ -54,26 +60,80 @@ class Money
     }
 
     /**
-     * Whether an amount is one the currency can hold: 18.49 is not an amount
-     * of yen. A line's unit price has to be, or the price stored and the
-     * amount charged for it cannot agree.
+     * Whether an amount is one the currency can hold and the CRM can store:
+     * 18.49 is not an amount of yen, and 3.456 dinar would be stored as 3.46.
+     * A line's unit price has to be, or the price stored and the amount
+     * charged for it cannot agree.
      *
-     * Only a currency with fewer than 2 decimals refuses anything. A blank
-     * amount or currency has nothing to check, so it passes. So does one too
-     * large to be stored: it has no fraction, and as an integer it would be an
-     * error in PHP 8.5, where the caller expects an answer.
+     * A currency with 2 decimals refuses nothing: a finer price is rounded to
+     * the cent. A blank amount or currency has nothing to check, so it passes.
+     * So does one too large to be stored: it has no fraction, and as an
+     * integer it would be an error in PHP 8.5, where the caller expects an
+     * answer.
      */
     public static function fitsCurrency($value, ?string $currency): bool
     {
-        if ($currency === null || $currency === '' || self::storedStep($currency) === 1) {
+        if ($currency === null || $currency === '' || ($decimals = self::decimals($currency)) === self::STORED_DECIMALS) {
             return true;
         }
 
-        if (abs(self::toFloat($value)) * 100 >= PHP_INT_MAX) {
+        $amount = self::toFloat($value);
+
+        if (abs($amount) * 100 >= PHP_INT_MAX) {
             return true;
+        }
+
+        // Rounded to the currency first, so 3.450 and float noise pass.
+        if ($decimals > self::STORED_DECIMALS) {
+            return round($amount, $decimals) === round($amount, self::STORED_DECIMALS);
         }
 
         return self::toInteger($value, $currency) === self::toInteger($value);
+    }
+
+    /**
+     * The number of decimals a money input lets the user type. Never fewer
+     * than the currency has, so a third decimal of a dinar stays in the field
+     * and can be refused rather than dropped as it is typed. Never fewer than
+     * 2 either, so a fraction of a yen is seen and refused too.
+     */
+    public static function inputDecimals(?string $currency): int
+    {
+        if ($currency === null || trim($currency) === '') {
+            return self::STORED_DECIMALS;
+        }
+
+        return max(self::STORED_DECIMALS, self::decimals($currency));
+    }
+
+    /**
+     * A typed price for a currency it was not typed in: 3.456 dinar changed
+     * to dollars is 3.46. The input shows a dollar price with 2 decimals, so
+     * without this it would show another price than the one held.
+     *
+     * Cut by toInteger(), so it is the price stored and the one its line's
+     * amount is worked out from: round(1.005, 2) is 1.01 from PHP 8.4, where
+     * toInteger() gives 100.
+     *
+     * A price that has no more than 2 decimals, or whose currency has more,
+     * is returned as it is, formatting included. So is one too large to be
+     * stored, as in fitsCurrency().
+     */
+    public static function withoutExcessDecimals($value, ?string $currency)
+    {
+        if (! is_scalar($value) || self::inputDecimals($currency) > self::STORED_DECIMALS) {
+            return $value;
+        }
+
+        $amount = self::toFloat($value);
+
+        if (abs($amount) * 100 >= PHP_INT_MAX) {
+            return $value;
+        }
+
+        $rounded = (float) ((self::toInteger($value) ?? 0) / 100);
+
+        return $rounded === $amount ? $value : $rounded;
     }
 
     /**

@@ -303,3 +303,53 @@ test('the Pay button opens the drawer through openPay', function () {
     Livewire::test(InvoicePay::class, ['invoice' => payableInvoice()])
         ->assertSee('wire:click="openPay"', false);
 });
+
+/**
+ * An open invoice for one line at the given price, in the given currency.
+ */
+function invoiceIn(string $currency, float $price): Invoice
+{
+    return app(InvoiceService::class)->create(new Request([
+        'currency' => $currency,
+        'products' => [['id' => Product::create(['name' => 'Untaxed'])->id, 'quantity' => 1, 'unit_price' => $price, 'amount' => $price, 'comments' => null]],
+    ]))->fresh();
+}
+
+test('a payment with a third decimal of a dinar is refused, and two are taken', function () {
+    $invoice = invoiceIn('KWD', 37.95);
+
+    Livewire::test(InvoicePay::class, ['invoice' => $invoice])
+        ->assertSeeHtml('data-decimals="3"')
+        ->set('amount', '1.234')
+        ->call('pay')
+        ->assertHasErrors('amount')
+        ->assertSee('KWD amounts can have at most 2 decimal places');
+
+    expect((int) $invoice->fresh()->getRawOriginal('amount_paid'))->toBe(0)
+        ->and((int) $invoice->fresh()->getRawOriginal('amount_due'))->toBe(3795);
+
+    Livewire::test(InvoicePay::class, ['invoice' => $invoice->fresh()])
+        ->set('amount', '1.230')
+        ->call('pay')
+        ->assertHasNoErrors()
+        ->assertSet('amount', 36.72)
+        ->call('pay')
+        ->assertHasNoErrors();
+
+    expect((int) $invoice->fresh()->getRawOriginal('amount_paid'))->toBe(3795)
+        ->and($invoice->fresh()->fully_paid_at)->not->toBeNull();
+});
+
+test('an older yen balance with a fraction can still be paid', function () {
+    $invoice = invoiceIn('JPY', 307);
+    $invoice->update(['subtotal' => 307.4, 'total' => 307.4, 'amount_due' => 307.4]);
+
+    Livewire::test(InvoicePay::class, ['invoice' => $invoice->fresh()])
+        ->assertSeeHtml('data-decimals="2"')
+        ->assertSet('amount', 307.4)
+        ->call('pay')
+        ->assertHasNoErrors();
+
+    expect((int) $invoice->fresh()->getRawOriginal('amount_paid'))->toBe(30740)
+        ->and($invoice->fresh()->fully_paid_at)->not->toBeNull();
+});

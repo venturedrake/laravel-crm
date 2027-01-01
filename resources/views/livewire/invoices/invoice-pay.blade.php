@@ -14,7 +14,7 @@
     >
         <x-mary-form wire:submit="pay">
             <div class="space-y-3">
-                <x-mary-input wire:model="amount" label="{{ ucfirst(__('laravel-crm::lang.amount')) }}" prefix="$" x-mask:dynamic="$money($input)" x-on:keyup="$el.dispatchEvent(new Event('input'))" />
+                <x-mary-input wire:model="amount" label="{{ ucfirst(__('laravel-crm::lang.amount')) }}" prefix="$" data-decimals="{{ \VentureDrake\LaravelCrm\Support\Money::inputDecimals($invoice->currency) }}" x-mask:dynamic="$money($input, '.', ',', $el.dataset.decimals)" x-on:keyup="$el.dispatchEvent(new Event('input'))" />
             </div>
 
             <x-slot:actions>

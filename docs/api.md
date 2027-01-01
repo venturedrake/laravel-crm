@@ -251,7 +251,13 @@ Quote / order / invoice responses additionally carry `subtotal` and `total` (and
   `currency`, else the record's on a `PUT`, else `USD`. A line stored earlier at 18.49 cannot be
   re-sent as it is: send 18, and on a quote or order an `amount` to match (450 for 25 of them). That
   `amount` is stored as sent, and a quote whose amounts do not match its prices cannot be sent or
-  accepted. Currencies with two or three decimals are not affected.
+  accepted. In a currency with three decimals or more, such as KWD, a price with a third decimal is
+  rejected in the same way, because amounts are stored to 2 decimals: send 3.45 or 3.46, not 3.456.
+  A zero third decimal (3.450) is accepted. This also applies to the `unit_price` of a
+  [product](#entities) and of a [variation](#product-variations), checked in the currency the price is
+  saved in. Currencies with two decimals are not affected: 18.499 in USD is still rounded to 18.50. A
+  posted `amount` or `tax` with a third decimal is not rejected in any currency: where it is stored, it
+  is rounded to 2 decimals.
 - **A paid invoice's totals are locked.** *(Changed in 2.7.0.)* Once an invoice
   has any `amount_paid` or a `fully_paid_at`, a `PUT` whose `line_items` would change its
   subtotal or tax is rejected with a `422` on `line_items` and nothing is saved. A line re-sent
@@ -309,7 +315,7 @@ variation of another product — or a deleted one — is a `404`.
 | `barcode` | nullable string, max 255 | |
 | `active` | boolean | Defaults to `true`. |
 | `order` | nullable integer ≥ 0 | Defaults to after the last variation. |
-| `unit_price` | nullable number ≥ 0, dollars | On `PUT`, omitting it leaves the price alone; sending `null` removes the variation's price in `currency`. |
+| `unit_price` | nullable number ≥ 0, dollars | On `PUT`, omitting it leaves the price alone; sending `null` removes the variation's price in `currency`. At most 2 decimals in a currency that has three, such as KWD. |
 | `currency` | nullable 3-letter code | The currency `unit_price` applies to. Defaults to the product's price currency. |
 
 **Response:**
@@ -374,7 +380,8 @@ deleted keeps it when re-sent with the same id; a new line cannot pick a deleted
 (it is stored without one).
 
 `unit_price` is still whatever you send — the API does not price the line for you. In a currency with
-no decimals, such as JPY, it has to be a whole amount.
+no decimals, such as JPY, it has to be a whole amount. In one with three, such as KWD, it can have at
+most 2 decimals.
 
 Each line in a response carries `product_variation_id` and `variation`, both `null` when
 the line has no variation:

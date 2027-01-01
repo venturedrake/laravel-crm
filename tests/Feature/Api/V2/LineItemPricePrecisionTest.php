@@ -72,6 +72,30 @@ test('PUT refuses a fraction of a yen, with the currency sent or left to the rec
     expect((int) $model::sole()->{$relation}()->sole()->price)->toBe(1849);
 })->with('priced resources');
 
+test('a third decimal of a dinar is refused, with the currency sent or left to the record', function (string $resource, string $model, string $relation, array $attributes) {
+    $this->postJson("/crm/api/v2/$resource", pricePayload(3.456, 86.4, $attributes + ['currency' => 'KWD']))
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['line_items.0.unit_price' => 'KWD amounts can have at most 2 decimal places']);
+
+    expect($model::count())->toBe(0);
+
+    $id = $this->postJson("/crm/api/v2/$resource", pricePayload(3.45, 86.25, $attributes + ['currency' => 'KWD']))->assertCreated()->json('data.id');
+
+    foreach ([[], ['currency' => 'KWD']] as $currency) {
+        $this->putJson("/crm/api/v2/$resource/$id", pricePayload(3.456, 86.4, $currency))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('line_items.0.unit_price');
+    }
+
+    expect((int) $model::sole()->{$relation}()->sole()->price)->toBe(345);
+})->with('priced resources');
+
+test('a dollar price with a third decimal is still rounded to the cent', function (string $resource, string $model, string $relation, array $attributes) {
+    $this->postJson("/crm/api/v2/$resource", pricePayload(18.499, 462.5, $attributes + ['currency' => 'USD']))->assertCreated();
+
+    expect((int) $model::sole()->{$relation}()->sole()->price)->toBe(1850);
+})->with('priced resources');
+
 test('a dollar price with cents is still accepted, and dollars are the default', function (string $resource, string $model, string $relation, array $attributes) {
     foreach ([['currency' => 'USD'], []] as $currency) {
         $id = $this->postJson("/crm/api/v2/$resource", pricePayload(18.49, 462.25, $attributes + $currency))->assertCreated()->json('data.id');

@@ -3,11 +3,14 @@
 namespace VentureDrake\LaravelCrm\Http\Requests\Api\V2;
 
 use Illuminate\Foundation\Http\FormRequest;
+use VentureDrake\LaravelCrm\Http\Requests\Api\V2\Concerns\ValidatesProductPrices;
 use VentureDrake\LaravelCrm\Http\Rules\Api\V2\OwnerInCurrentTeam;
 use VentureDrake\LaravelCrm\Http\Rules\Api\V2\ScopedExists;
 
 class UpdateProductRequest extends FormRequest
 {
+    use ValidatesProductPrices;
+
     public function authorize(): bool
     {
         return true;
@@ -23,7 +26,7 @@ class UpdateProductRequest extends FormRequest
             'barcode' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'unit' => ['nullable', 'string', 'max:50'],
-            'unit_price' => ['nullable', 'numeric', 'min:0'],
+            'unit_price' => $this->productUnitPriceRules(),
             'currency' => ['nullable', 'string', 'size:3'],
             'tax_rate' => ['nullable', 'numeric'],
             'tax_rate_id' => ['nullable', 'integer', ScopedExists::for($prefix.'tax_rates', 'id')],

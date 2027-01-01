@@ -147,6 +147,39 @@ class FixtureProvider extends ServiceProvider
 
                 return view()->file(__DIR__.'/page.blade.php', ['component' => 'crm-'.$family.($id ? '-edit' : '-create'), 'parameters' => $parameters]);
             });
+            // Issue #179: the other two forms with a money input whose mask
+            // follows a currency.
+            Route::get('/fixture/invoice-pay/{invoice}', function (Invoice $invoice) {
+                return view()->file(__DIR__.'/page.blade.php', ['component' => 'crm-invoice-pay', 'parameters' => ['invoice' => $invoice]]);
+            });
+            Route::get('/fixture/product-create', function () {
+                return view()->file(__DIR__.'/page.blade.php', ['component' => 'crm-product-create', 'parameters' => []]);
+            });
+            Route::get('/fixture/product-edit/{product}', function (Product $product) {
+                return view()->file(__DIR__.'/page.blade.php', ['component' => 'crm-product-edit', 'parameters' => ['product' => $product]]);
+            });
+            // A new product priced in $currency, with two priced variations.
+            Route::get('/fixture/product-with-variations/{currency}', function ($currency) {
+                $product = Product::create(['name' => 'Varied product '.Str::random(8), 'user_owner_id' => Auth::id()]);
+                ProductPrice::create(['product_id' => $product->id, 'currency' => $currency, 'unit_price' => 10]);
+                foreach (['Small' => 11, 'Large' => 21] as $name => $price) {
+                    $variation = $product->productVariations()->create(['name' => $name, 'order' => $price]);
+                    ProductPrice::create(['product_id' => $product->id, 'product_variation_id' => $variation->id, 'currency' => $currency, 'unit_price' => $price]);
+                }
+
+                return ['id' => $product->id, 'name' => $product->name];
+            });
+            Route::get('/fixture/product-result/{name}', function ($name) {
+                $product = Product::where('name', $name)->latest('id')->first();
+
+                return $product ? [
+                    'price' => $product->getPrimaryPrice()?->getRawOriginal('unit_price'),
+                    'variations' => $product->productVariations()->with('productPrices')->orderBy('order')->get()->map(fn ($variation) => [
+                        'name' => $variation->name, 'code' => $variation->code, 'active' => (bool) $variation->active,
+                        'price' => $variation->productPrices->first()?->getRawOriginal('unit_price'),
+                    ]),
+                ] : null;
+            });
             Route::get('/fixture/document/{family}/{product}', function ($family, $product) {
                 [$type, $relation] = self::families()[$family];
                 $class = 'VentureDrake\\LaravelCrm\\Models\\'.$type;

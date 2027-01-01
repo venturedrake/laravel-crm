@@ -41,6 +41,15 @@ class ProductEdit extends Component
         $this->loadCustomFields($this->product);
     }
 
+    /**
+     * The product price keeps the currency it has: ProductService::update()
+     * saves to that row, variations included, whatever the select says.
+     */
+    public function priceCurrency(): ?string
+    {
+        return $this->product->getPrimaryPrice()?->currency ?: $this->currency;
+    }
+
     public function save()
     {
         $this->authorize('update', $this->product);

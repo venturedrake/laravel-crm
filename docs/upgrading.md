@@ -783,7 +783,8 @@ only the CRM currency, nothing changes.
 
 In a currency like JPY, a line's unit price now has to be a whole amount (#177). A price such as 18.49
 was charged as ¥18 but stored as typed, so the quote no longer matched its own lines and lost its Send,
-Accept and Reject buttons. **USD, EUR, KWD and other currencies with decimals are not affected.**
+Accept and Reject buttons. **USD, EUR and other currencies with two decimals are not affected.** For KWD
+and other currencies with three, see the next section.
 
 - **Quotes that were stuck work again after the update.** No records are changed.
 - **The quote, order, invoice and purchase order forms refuse a fraction** with an error on the line,
@@ -806,6 +807,29 @@ Accept and Reject buttons. **USD, EUR, KWD and other currencies with decimals ar
   amount the quote no longer matches its lines, and loses Send, Accept and Reject.
 - **Product prices and deal lines can still hold a fraction.** It is rounded when it reaches one of the
   four documents.
+
+### Amounts in currencies with three decimals
+
+The CRM stores every amount to 2 decimals. In a currency with more, such as KWD, BHD or OMR, a third
+decimal was lost without a message: the price field dropped it as you typed, so 3.456 became 3.45, and
+the API rounded it to 3.46. It is now **refused with an error** instead (#179).
+
+- **Three decimals are still not possible.** Enter a price with 2, such as 3.45 or 3.46. A zero at the end,
+  as in 3.450, is accepted.
+- **It applies to** the lines of quotes, orders, invoices and purchase orders, the payment of an invoice,
+  and the prices of products and their variations. Deals and leads are not checked.
+- **API clients: a third decimal gets a `422`** on `line_items.N.unit_price` for quotes, orders and
+  invoices, and on `unit_price` for products and variations. Round the price before you send it. A posted
+  `amount` is still rounded to 2 decimals.
+- **No records are changed**, and other currencies work as before.
+- **Re-publish these views** if you have published them. An old copy still drops the third decimal as it
+  is typed, so the user does not see an error:
+  - `livewire/model-products.blade.php`
+  - `livewire/invoices/invoice-pay.blade.php`
+  - `livewire/products/product-form.blade.php`
+- **The built JavaScript changed too.** `composer update` and `laravelcrm:update` republish it. If your
+  deploy skips the composer hook, run `php artisan laravelcrm:upgrade`. The new product form needs it to
+  keep a price that is typed just after the currency or the tax rate is changed.
 
 ### SMS opt-out text and unsupported placeholders
 

@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
 use Mary\Traits\Toast;
+use VentureDrake\LaravelCrm\Http\Rules\CurrencyPrecision;
 use VentureDrake\LaravelCrm\Models\Invoice;
 use VentureDrake\LaravelCrm\Services\InvoiceService;
 use VentureDrake\LaravelCrm\Support\Money;
@@ -42,7 +43,14 @@ class InvoicePay extends Component
     protected function rules()
     {
         return [
-            'amount' => 'required|numeric|gt:0|lte:'.($this->payableCents() / 100),
+            'amount' => [
+                'required',
+                'numeric',
+                'gt:0',
+                'lte:'.($this->payableCents() / 100),
+                // A fraction of a yen is still taken: see pay().
+                ...CurrencyPrecision::storedOnly($this->invoice->currency),
+            ],
         ];
     }
 

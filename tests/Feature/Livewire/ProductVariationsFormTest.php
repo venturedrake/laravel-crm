@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Facade;
 use Livewire\Livewire;
 use VentureDrake\LaravelCrm\Livewire\Products\ProductCreate;
@@ -36,6 +37,14 @@ function variationRow(array $overrides = []): array
 }
 
 /**
+ * The form's rows without their row keys, which are random.
+ */
+function variationsWithoutKeys($component): array
+{
+    return array_map(fn ($row) => Arr::except($row, 'row_key'), $component->get('variations'));
+}
+
+/**
  * A product priced at $10.00 with Small ($12.50) and Large (no own price).
  */
 function productWithVariations(): Product
@@ -52,11 +61,12 @@ function productWithVariations(): Product
 }
 
 test('the create form starts with no variation rows and can add one', function () {
-    Livewire::test(ProductCreate::class)
+    $component = Livewire::test(ProductCreate::class)
         ->assertSet('variations', [])
         ->assertSee(ucfirst(__('laravel-crm::lang.add_variation')))
-        ->call('addVariation')
-        ->assertSet('variations', [variationRow()]);
+        ->call('addVariation');
+
+    expect(variationsWithoutKeys($component))->toBe([variationRow()]);
 });
 
 test('creating a product persists its variations, prices and audit columns', function () {
@@ -117,12 +127,8 @@ test('the edit form loads variation rows with their prices', function () {
     $product = productWithVariations();
     [$small, $large] = $product->productVariations()->get()->all();
 
-    Livewire::test(ProductEdit::class, ['product' => $product])
+    $component = Livewire::test(ProductEdit::class, ['product' => $product])
         ->assertSet('currency', 'USD')
-        ->assertSet('variations', [
-            ['id' => $small->id, 'name' => 'Small', 'code' => 'W-S', 'barcode' => null, 'unit_price' => 12.5, 'active' => true],
-            ['id' => $large->id, 'name' => 'Large', 'code' => 'W-L', 'barcode' => null, 'unit_price' => null, 'active' => false],
-        ])
         // wire:model values are filled client-side, so check the bound inputs.
         ->assertSeeHtml('wire:model="variations.1.name"')
         ->assertSeeHtml('wire:model="variations.1.active"')
@@ -131,6 +137,28 @@ test('the edit form loads variation rows with their prices', function () {
         ->assertSeeHtml('wire:click="moveVariationDown(0)"')
         ->assertSeeHtml('wire:click="moveVariationUp(1)"')
         ->assertDontSeeHtml('wire:click="moveVariationDown(1)"');
+
+    expect(variationsWithoutKeys($component))->toBe([
+        ['id' => $small->id, 'name' => 'Small', 'code' => 'W-S', 'barcode' => null, 'unit_price' => 12.5, 'active' => true],
+        ['id' => $large->id, 'name' => 'Large', 'code' => 'W-L', 'barcode' => null, 'unit_price' => null, 'active' => false],
+    ]);
+});
+
+// resources/js/product-form-submit.js follows a row by its key, so that a value
+// typed while a request is in flight stays with the row it was typed in.
+test('each variation row keeps a key of its own when rows are added, moved and removed', function () {
+    $component = Livewire::test(ProductEdit::class, ['product' => productWithVariations()])
+        ->assertSeeHtml('data-crm-product-form')
+        ->call('addVariation');
+
+    [$small, $large, $added] = $keys = array_column($component->get('variations'), 'row_key');
+    expect(array_filter(array_unique($keys)))->toHaveCount(3);
+
+    $component->call('moveVariationDown', 0);
+    expect(array_column($component->get('variations'), 'row_key'))->toBe([$large, $small, $added]);
+
+    $component->call('removeVariation', 0)->set('currency', 'EUR');
+    expect(array_column($component->get('variations'), 'row_key'))->toBe([$small, $added]);
 });
 
 test('editing renames, reorders, removes, clears a price and adds variations', function () {
@@ -228,7 +256,7 @@ test('row reordering and removal ignore out of range indexes', function () {
         ->call('moveVariationDown', 0)
         ->call('removeVariation', 5);
 
-    expect($component->get('variations'))->toBe([variationRow(['name' => 'Only'])]);
+    expect(variationsWithoutKeys($component))->toBe([variationRow(['name' => 'Only'])]);
 });
 
 test('a variation needs a name', function () {
@@ -385,3 +413,86 @@ test('with Xero connected, a product priced only in another currency creates and
     // Xero gets the price the product actually has, not a missing USD one.
     expect(array_column(array_column($xero->posted, 'SalesDetails'), 'UnitPrice'))->toBe([10, 20]);
 });
+
+/*
+ * Issue #179: a price is stored to 2 decimals, so a third decimal of a dinar
+ * is refused rather than rounded away.
+ */
+
+test('a new product refuses a third decimal of a dinar, on its price and on its variations', function () {
+    $form = Livewire::test(ProductCreate::class)
+        ->set('name', 'Widget')
+        ->set('currency', 'KWD')
+        ->set('unit_price', '3.456')
+        ->call('addVariation')
+        ->set('variations.0.name', 'Small')
+        ->set('variations.0.unit_price', '1,234.567')
+        ->assertSeeHtml('data-decimals="3"')
+        ->call('save')
+        ->assertHasErrors(['unit_price', 'variations.0.unit_price'])
+        ->assertSee('KWD amounts can have at most 2 decimal places');
+
+    expect(Product::count())->toBe(0);
+
+    $form->set('unit_price', '3.45')
+        ->set('variations.0.unit_price', '1,234.500')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $product = Product::sole();
+
+    expect((int) $product->getPrimaryPrice()->getRawOriginal('unit_price'))->toBe(345)
+        ->and((int) $product->productVariations()->sole()->productPrices()->sole()->getRawOriginal('unit_price'))->toBe(123450);
+});
+
+test('a new product in dollars or yen takes the prices it took before', function (string $currency) {
+    Livewire::test(ProductCreate::class)
+        ->set('name', 'Widget')
+        ->set('currency', $currency)
+        ->set('unit_price', '18.49')
+        ->assertSeeHtml('data-decimals="2"')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect((int) Product::sole()->getPrimaryPrice()->getRawOriginal('unit_price'))->toBe(1849);
+})->with(['USD', 'JPY']);
+
+test('changing a new product from dinar to dollars holds the prices as the fields show them', function () {
+    Livewire::test(ProductCreate::class)
+        ->set('currency', 'KWD')
+        ->set('unit_price', '3.456')
+        ->call('addVariation')
+        ->call('addVariation')
+        ->set('variations.0.unit_price', '1.234')
+        ->set('currency', 'USD')
+        ->assertSet('unit_price', 3.46)
+        ->assertSet('variations.0.unit_price', 1.23)
+        ->assertSet('variations.1.unit_price', null)
+        ->assertSeeHtml('data-decimals="2"');
+});
+
+test('editing a product checks its prices in the currency they are saved in, not the select', function (string $priced, string $selected, bool $refused) {
+    $product = Product::create(['name' => 'Widget', 'user_owner_id' => auth()->id()]);
+    $product->productPrices()->create(['unit_price' => 10, 'currency' => $priced]);
+    $product->productVariations()->create(['name' => 'Small', 'order' => 1, 'active' => true]);
+
+    $form = Livewire::test(ProductEdit::class, ['product' => $product])
+        ->set('currency', $selected)
+        ->set('unit_price', '3.456')
+        ->set('variations.0.unit_price', '1.234')
+        ->assertSeeHtml('data-decimals="'.($refused ? 3 : 2).'"')
+        ->call('save');
+
+    $refused
+        ? $form->assertHasErrors(['unit_price', 'variations.0.unit_price'])
+        : $form->assertHasNoErrors();
+
+    $price = $product->productPrices()->sole();
+
+    expect($price->currency)->toBe($priced)
+        ->and((int) $price->getRawOriginal('unit_price'))->toBe($refused ? 1000 : 346);
+})->with([
+    'dinar' => ['KWD', 'KWD', true],
+    'dinar, with dollars selected' => ['KWD', 'USD', true],
+    'dollars, with dinar selected' => ['USD', 'KWD', false],
+]);

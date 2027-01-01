@@ -104,6 +104,31 @@ for (const family of ['quote', 'order', 'invoice', 'purchase-order']) {
     }
 }
 
+// A number input reads "1." as 1, the quantity it already has. The server's
+// answer to that must not write the 1 back, or the "5" typed next makes 51.
+for (const [typed, rest, expected] of [['.', '5', 1.5], ['.0', '5', 1.05]]) {
+    test(`a pause after "1${typed}" in an untouched quantity keeps the decimal point`, async ({ page }) => {
+        const fixture = await start(page);
+        await readyForm(page, 'quote', fixture, false);
+        const quantity = page.locator(quantityInput);
+        await expect(quantity).toHaveValue('1');
+        await quantity.focus();
+        await quantity.press('End');
+        await quantity.pressSequentially(typed, { delay: 40 });
+        // Past the 500ms debounce and the response.
+        await page.waitForTimeout(1200);
+        await quantity.pressSequentially(rest);
+        await expect(quantity).toHaveValue(String(expected));
+        await page.waitForTimeout(1200);
+        await expect(quantity).toHaveValue(String(expected));
+        const result = async () => (await page.request.get(`/fixture/document/quote/${fixture.product}`)).json();
+        const before = (await result()).document.id;
+        await page.getByRole('button', { name: /^Save/ }).click();
+        await expect.poll(async () => (await result()).document.id).not.toBe(before);
+        expect((await result()).lines[0].quantity).toBe(expected);
+    });
+}
+
 test('delivery editing captures the value on a Save button click', async ({ page }) => {
     const fixture = await start(page);
     await page.goto(`/fixture/delivery-edit/${fixture.delivery}`);
@@ -522,5 +547,137 @@ test.describe('issue #147: custom field and quantities on a quote', () => {
         // 7.5 x 19.99 = 149.93 (149.925, rounded half up), plus 10% tax.
         expect(result.amounts).toEqual([14993]);
         expect([result.subtotal, result.tax, result.total]).toEqual([14993, 1499, 16492]);
+    });
+});
+
+// Issue #179: amounts are stored to 2 decimals. The mask cut a dinar price of
+// 3.456 to 3.45 as it was typed, so nobody could tell; it has to stay in the
+// field and be refused. Typed one key at a time, as the mask runs on each.
+test.describe('issue #179: a third decimal of a dinar', () => {
+    const tooFine = 'KWD amounts can have at most 2 decimal places';
+
+    async function setCurrency(page, currency) {
+        await page.evaluate(async currency => {
+            const form = document.querySelector('form[x-data="crmProductForm"]');
+            await Livewire.find(form.closest('[wire\\:id]').getAttribute('wire:id')).$set('currency', currency);
+        }, currency);
+    }
+
+    async function retype(input, value) {
+        // Not select-all: the field's keyup handler re-runs the mask, which
+        // puts the caret back and drops the selection.
+        await input.fill('');
+        await input.pressSequentially(value, { delay: 40 });
+    }
+
+    for (const family of ['quote', 'order', 'invoice', 'purchase-order']) {
+        test(`${family} shows and refuses it, then saves two decimals`, async ({ page }) => {
+            const fixture = await start(page);
+            const result = async () => (await page.request.get(`/fixture/document/${family}/${fixture.product}`)).json();
+            const before = (await result()).document.id;
+            await readyForm(page, family, fixture, false);
+            await setCurrency(page, 'KWD');
+            const price = page.locator(field('unit_price'));
+            await expect(price).toHaveAttribute('data-decimals', '3');
+
+            await retype(price, '3.456');
+            await expect(price).toHaveValue('3.456');
+            await expect(page.getByText(tooFine)).toBeVisible();
+            await page.getByRole('button', { name: /^Save/ }).click();
+            await page.waitForTimeout(800);
+            await expect(price).toHaveValue('3.456');
+            expect((await result()).document.id).toBe(before);
+
+            await retype(price, '3.45');
+            await page.locator(quantityInput).fill('10');
+            await expect(page.getByText(tooFine)).toHaveCount(0);
+            await expect(page.locator(amountInput)).toHaveValue('34.5');
+            await page.getByRole('button', { name: /^Save/ }).click();
+            await expect.poll(async () => (await result()).document.id).not.toBe(before);
+
+            const saved = await result();
+            expect(saved.document.currency).toBe('KWD');
+            expect(saved.lines[0].price).toBe(345);
+            expect(saved.lines[0].amount).toBe(3450);
+
+            await page.goto(`/fixture/form/${family}/${saved.document.id}`);
+            await expect(page.locator(field('unit_price'))).toHaveValue('3.45');
+            await expect(page.getByText(tooFine)).toHaveCount(0);
+        });
+    }
+
+    test('dollars still stop at two decimals, also once a dinar price is changed to them', async ({ page }) => {
+        const fixture = await start(page);
+        await readyForm(page, 'quote', fixture, false);
+        const price = page.locator(field('unit_price'));
+        await retype(price, '3.456');
+        await expect(price).toHaveValue('3.45');
+
+        await setCurrency(page, 'KWD');
+        await expect(price).toHaveAttribute('data-decimals', '3');
+        await retype(price, '3.456');
+        await expect(page.getByText(tooFine)).toBeVisible();
+        await setCurrency(page, 'USD');
+        await expect(price).toHaveAttribute('data-decimals', '2');
+        await expect(price).toHaveValue('3.46');
+        await expect(page.getByText(tooFine)).toHaveCount(0);
+        await retype(price, '7.891');
+        await expect(price).toHaveValue('7.89');
+    });
+
+    test('a fraction of a yen is still seen and refused', async ({ page }) => {
+        const fixture = await start(page);
+        await readyForm(page, 'quote', fixture, false);
+        await setCurrency(page, 'JPY');
+        const price = page.locator(field('unit_price'));
+        await retype(price, '18.49');
+        await expect(price).toHaveValue('18.49');
+        await expect(page.getByText('JPY has no decimals')).toBeVisible();
+    });
+
+    test('the Pay drawer shows and refuses it, then takes two decimals', async ({ page }) => {
+        const fixture = await start(page);
+        await readyForm(page, 'invoice', fixture, false);
+        await setCurrency(page, 'KWD');
+        await retype(page.locator(field('unit_price')), '3.45');
+        await page.locator(quantityInput).fill('10');
+        await expect(page.locator(amountInput)).toHaveValue('34.5');
+        const invoice = async () => (await (await page.request.get(`/fixture/document/invoice/${fixture.product}`)).json()).document;
+        const before = (await invoice()).id;
+        await page.getByRole('button', { name: /^Save/ }).click();
+        await expect.poll(async () => (await invoice()).id).not.toBe(before);
+
+        await page.goto(`/fixture/invoice-pay/${(await invoice()).id}`);
+        await page.getByRole('button', { name: 'Pay', exact: true }).first().click();
+        const amount = page.locator('input[wire\\:model="amount"]');
+        await expect(amount).toBeVisible();
+        await expect(amount).toHaveValue('34.5');
+        await retype(amount, '1.234');
+        await expect(amount).toHaveValue('1.234');
+        await amount.press('Enter');
+        await expect(page.getByText(tooFine)).toBeVisible();
+        expect((await invoice()).amount_paid ?? 0).toBe(0);
+        await retype(amount, '1.23');
+        await amount.press('Enter');
+        await expect.poll(async () => (await invoice()).amount_paid).toBe(123);
+    });
+
+    test('the product form follows its currency select', async ({ page }) => {
+        await start(page);
+        await page.goto('/fixture/product-create');
+        const price = page.locator('input[wire\\:model="unit_price"]');
+        const currency = page.locator('select[wire\\:model\\.live="currency"]');
+        await retype(price, '3.456');
+        await expect(price).toHaveValue('3.45');
+        await currency.selectOption('KWD');
+        await expect(price).toHaveAttribute('data-decimals', '3');
+        await retype(price, '3.456');
+        await expect(price).toHaveValue('3.456');
+        await page.locator('input[wire\\:model="name"]').fill('Dinar product');
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await expect(page.getByText(tooFine)).toBeVisible();
+        await currency.selectOption('USD');
+        await expect(price).toHaveAttribute('data-decimals', '2');
+        await expect(price).toHaveValue('3.46');
     });
 });

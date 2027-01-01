@@ -96,7 +96,19 @@ test('money knows whether a currency can hold an amount', function ($value, ?str
     'whole yen' => ['18.00', 'JPY', true],
     'lower case code' => ['18.49', 'jpy', false],
     'cents' => ['18.49', 'USD', true],
-    'thousandths, kept to 2 decimals' => ['18.495', 'KWD', true],
+    'thousandths, which cannot be stored' => ['18.495', 'KWD', false],
+    'thousandths, masked' => ['1,234.567', 'KWD', false],
+    'thousandths, lower case code' => [3.456, 'kwd', false],
+    'thousandths of another dinar' => ['3.456', 'BHD', false],
+    'thousandths, negative' => ['-3.456', 'KWD', false],
+    'a zero third decimal' => ['3.450', 'KWD', true],
+    'a zero third decimal, masked' => ['1,234.500', 'KWD', true],
+    'float noise' => [0.1 + 0.2, 'KWD', true],
+    'two decimals of a dinar' => [3.45, 'KWD', true],
+    'thousandths of a dollar, rounded' => ['18.495', 'USD', true],
+    'too large to store, in dinar' => [1e30, 'KWD', true],
+    'infinite, in dinar' => [INF, 'KWD', true],
+    'blank dinar' => ['', 'KWD', true],
     'unknown currency' => ['18.49', 'XYZ', true],
     'no currency' => ['18.49', null, true],
     'blank currency' => ['18.49', '', true],
@@ -116,4 +128,46 @@ test('money knows whether two codes are the same currency', function (?string $a
     'different' => ['USD', 'JPY', false],
     'one not recorded' => [null, 'JPY', true],
     'one blank' => ['JPY', '', true],
+]);
+
+/*
+ * Issue #179: a third decimal of a dinar cannot be stored, so it has to stay
+ * in the field to be refused.
+ */
+
+test('a money input takes the decimals of its currency, and never fewer than 2', function (?string $currency, int $decimals) {
+    expect(Money::inputDecimals($currency))->toBe($decimals);
+})->with([
+    ['KWD', 3], ['bhd', 3], ['OMR', 3], ['USD', 2], ['JPY', 2], ['XYZ', 2], [null, 2], ['', 2],
+]);
+
+test('a price cut to 2 decimals is the price that is stored', function () {
+    $differ = array_filter(range(0, 99999), function (int $thousandths) {
+        $price = sprintf('%d.%03d', intdiv($thousandths, 1000), $thousandths % 1000);
+
+        return Money::toInteger(Money::withoutExcessDecimals($price, 'USD')) !== Money::toInteger($price);
+    });
+
+    expect($differ)->toBe([]);
+});
+
+test('a price is cut to 2 decimals only in a currency that has no more', function ($value, ?string $currency, $expected) {
+    expect(Money::withoutExcessDecimals($value, $currency))->toBe($expected);
+})->with([
+    'dinar to dollars' => ['3.456', 'USD', 3.46],
+    'dinar to yen' => ['3.456', 'JPY', 3.46],
+    'masked' => ['1,234.567', 'USD', 1234.57],
+    // As toInteger() stores it: round(1.005, 2) is 1.01 from PHP 8.4.
+    'a half cent, as it is stored' => ['1.005', 'USD', 1.0],
+    'whole dollars, still a float' => ['12.001', 'USD', 12.0],
+    'too large to be stored' => [1.0e30, 'USD', 1.0e30],
+    'no currency' => ['3.456', null, 3.46],
+    'still in dinar' => ['3.456', 'KWD', '3.456'],
+    'two decimals, as typed' => ['1,234.50', 'USD', '1,234.50'],
+    'a zero third decimal, as typed' => ['3.450', 'USD', '3.450'],
+    'a number' => [18.49, 'JPY', 18.49],
+    'blank' => ['', 'USD', ''],
+    'null' => [null, 'USD', null],
+    'not a number' => ['abc', 'USD', 'abc'],
+    'not a price at all' => [['3.456'], 'USD', ['3.456']],
 ]);

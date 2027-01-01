@@ -4,11 +4,21 @@ const requests = new Set();
 const submissions = new Set();
 const clone = value => JSON.parse(JSON.stringify(value));
 
-// The product editor's own component: the one whose root holds the editor.
-function isProductEditor(component) {
-    const el = component?.el;
-    const editor = el?.matches?.('[data-crm-product-editor]') ? el : el?.querySelector?.('[data-crm-product-editor]');
-    return Boolean(editor && editor.closest('[wire\\:id]') === el);
+// The forms whose edits are guarded: the product editor of a document, and the
+// form of a product. `rows` is the array of rows each has, and `fields` the
+// fields beside it that a response can change.
+const forms = [
+    { marker: '[data-crm-product-editor]', rows: 'products', fields: [] },
+    { marker: '[data-crm-product-form]', rows: 'variations', fields: ['unit_price'] },
+];
+
+// The guarded form a component's root element holds itself, not in a component
+// nested in it: the drawer that creates a product sits inside the editor.
+function guardedForm(el) {
+    return forms.find(({ marker }) => {
+        const found = el?.matches?.(marker) ? el : el?.querySelector?.(marker);
+        return Boolean(found && found.closest('[wire\\:id]') === el);
+    });
 }
 
 // Issue #147: a response must not undo what the user typed after its request
@@ -29,26 +39,42 @@ function isProductEditor(component) {
 // moment and come back slowly. So each update is frozen as it was sent, and
 // once a response has been merged, every edit its request did not carry is
 // put back.
+//
+// The product form's variations are such an array too, and its currency and
+// tax rate selects send a request as soon as they are changed (#179).
 
-// Fields edited in the product editor by component, row and field: `value`
-// is what the field must keep, `seq` tells a later edit of it apart.
+// Fields edited in a guarded form by component, row and field: `value` is what
+// the field must keep, `seq` tells a later edit of it apart. An edit of a field
+// beside the rows has no row key.
 const edits = new Map();
 let editCount = 0;
-// The editor requests in flight, by component.
+// The guarded forms' requests in flight, by component.
 const pending = new Map();
 
 function recordEdit(event) {
     const input = event.target;
     if (!(input instanceof HTMLElement) || input.readOnly || input.type === 'hidden') return;
-    const editor = input.closest('[data-crm-product-editor]');
-    const binding = editor && [...input.attributes].find(attribute => attribute.name.startsWith('wire:model'));
-    const match = binding?.value.match(/^products\.(\d+)\.([a-z_]+)$/);
-    const root = match && editor.closest('[wire\\:id]');
-    const child = root && window.Livewire.find(root.getAttribute('wire:id'));
-    const rowKey = child?.$get(`products.${match[1]}.row_key`);
-    if (rowKey === undefined || rowKey === null) return;
-    edits.set(`${child.$id}|${rowKey}|${match[2]}`, { id: child.$id, rowKey, field: match[2], value: input.value, seq: ++editCount });
-    keepTyping(input);
+    const root = input.closest('[wire\\:id]');
+    const form = guardedForm(root);
+    const path = form && [...input.attributes].find(attribute => attribute.name.startsWith('wire:model'))?.value;
+    if (!path) return;
+    const match = path.match(/^([a-z]+)\.(\d+)\.([a-z_]+)$/);
+    const inRow = match?.[1] === form.rows;
+    if (!inRow && !form.fields.includes(path)) return;
+    const component = window.Livewire.find(root.getAttribute('wire:id'));
+    const rowKey = inRow ? component?.$get(`${form.rows}.${match[2]}.row_key`) : null;
+    if (!component || (inRow && blank(rowKey))) return;
+    const field = inRow ? match[3] : path;
+    const key = `${component.$id}|${rowKey ?? ''}|${field}`;
+    const value = input.type === 'checkbox' ? input.checked : input.value;
+    // Before the check below: "1." typed in a number input reads as the 1 it
+    // had, and is the text a write of that 1 must not reset.
+    if (input.type !== 'checkbox') keepTyping(input);
+    // The money inputs send an input event on every keyup, a Tab through one
+    // included. With the value the field already has, that is not an edit, and
+    // must not hold off the server's answer for the field.
+    if (same(value, edits.has(key) ? edits.get(key).value : component.$get(path))) return;
+    edits.set(key, { id: component.$id, rows: inRow ? form.rows : null, rowKey, field, value, seq: ++editCount });
 }
 
 // Writing a value into the input being typed in resets its text, even an
@@ -68,9 +94,16 @@ function keepTyping(input) {
     input._x_forceModelUpdate = guarded;
 }
 
-// The row index of an edit, or -1 once its row has gone.
-function rowIndex(rows, edit) {
-    return Array.isArray(rows) ? rows.findIndex(row => row?.row_key === edit.rowKey) : -1;
+// Where an edited field is now, or null once its row has gone.
+function editPath(component, edit) {
+    if (!edit.rows) return edit.field;
+    const rows = component.$wire.$get(edit.rows);
+    const index = Array.isArray(rows) ? rows.findIndex(row => row?.row_key === edit.rowKey) : -1;
+    return index < 0 ? null : `${edit.rows}.${index}.${edit.field}`;
+}
+
+function valueAt(data, path) {
+    return path.split('.').reduce((node, part) => node?.[part], data);
 }
 
 // The value a request's updates give `path`, whether the update is the field
@@ -96,11 +129,10 @@ function sent(component, updates) {
     for (const [key, value] of Object.entries(updates ?? {})) {
         if (value !== null && typeof value === 'object') updates[key] = clone(value);
     }
-    const rows = component.$wire.$get('products');
     const carried = new Map();
     for (const [key, edit] of edits) {
-        const index = edit.id === component.id ? rowIndex(rows, edit) : -1;
-        const value = index < 0 ? null : sentValue(updates, `products.${index}.${edit.field}`);
+        const path = edit.id === component.id ? editPath(component, edit) : null;
+        const value = path && sentValue(updates, path);
         if (value && same(value.value, edit.value)) carried.set(key, edit.seq);
     }
     const request = { carried };
@@ -112,15 +144,13 @@ function sent(component, updates) {
 // Once a request's response has been merged.
 function restoreEdits(component, request) {
     const wire = component.$wire;
-    const rows = wire.$get('products');
     for (const [key, edit] of edits) {
         if (edit.id !== component.id) continue;
-        const index = rowIndex(rows, edit);
-        if (index < 0) {
+        const path = editPath(component, edit);
+        if (!path) {
             edits.delete(key);
             continue;
         }
-        const path = `products.${index}.${edit.field}`;
         const current = wire.$get(path);
         if (same(current, edit.value)) continue;
         if (request.carried.get(key) === edit.seq) {
@@ -141,13 +171,11 @@ function settle(component, request) {
     const requests = pending.get(component.id);
     requests?.delete(request);
     if (requests?.size) return;
-    const rows = component.$wire.$get('products');
-    const canonical = component.canonical?.products;
     for (const [key, edit] of edits) {
         if (edit.id !== component.id) continue;
-        const index = rowIndex(rows, edit);
-        const held = Array.isArray(canonical) ? canonical[index]?.[edit.field] : rows?.[index]?.[edit.field];
-        if (index < 0 || same(held, edit.value)) edits.delete(key);
+        const path = editPath(component, edit);
+        const held = path && (component.canonical ? valueAt(component.canonical, path) : component.$wire.$get(path));
+        if (!path || same(held, edit.value)) edits.delete(key);
     }
 }
 
@@ -158,7 +186,7 @@ function installEditGuard() {
         // Livewire 4: put edits back straight after the merge, before the
         // morph. onFinish runs for every message, skipped or cancelled too.
         window.Livewire.interceptMessage(({ message, onSuccess, onFinish }) => {
-            if (!isProductEditor(message.component)) return;
+            if (!guardedForm(message.component?.el)) return;
             const request = sent(message.component, message.updates);
             onSuccess(({ onSync }) => onSync(() => restoreEdits(message.component, request)));
             onFinish(() => settle(message.component, request));
@@ -168,7 +196,7 @@ function installEditGuard() {
     // Livewire 3: the commit's updates are the ones its response is merged
     // against, and succeed runs once it has been.
     window.Livewire.hook('commit', ({ component, commit, succeed, fail }) => {
-        if (!isProductEditor(component)) return;
+        if (!guardedForm(component?.el)) return;
         const request = sent(component, commit.updates);
         succeed(() => {
             restoreEdits(component, request);

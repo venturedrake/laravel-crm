@@ -773,6 +773,20 @@ class ModelProducts extends Component
     }
 
     /**
+     * Hold each price as the input shows it once the document currency has
+     * changed: 3.456 typed in dinar is 3.46 in dollars, not the 3.45 the
+     * input's mask would cut it to while the row still held 3.456.
+     */
+    protected function dropExcessPriceDecimals(): void
+    {
+        foreach ($this->products as $index => $row) {
+            if (isset($row['unit_price'])) {
+                $this->products[$index]['unit_price'] = Money::withoutExcessDecimals($row['unit_price'], $this->currency);
+            }
+        }
+    }
+
+    /**
      * Put an error on each unit price the document currency cannot hold, and
      * take it off the others. Done on every render, so it follows a price
      * typed, a change of currency on the parent form, and a row moved or
@@ -1062,6 +1076,7 @@ class ModelProducts extends Component
 
     public function render()
     {
+        $this->dropExcessPriceDecimals();
         $this->flagPricesNotInCurrency();
 
         return view('laravel-crm::livewire.model-products');

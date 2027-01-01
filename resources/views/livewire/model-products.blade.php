@@ -58,7 +58,7 @@
                                         @if(in_array($from, ['Quote', 'Order']) && $creating != 'PurchaseOrder')
                                             <x-mary-input wire:model.live.debounce.500ms="products.{{ $index }}.unit_price" label="{{ ucfirst(__('laravel-crm::lang.price')) }}" prefix="$" x-mask:dynamic="$money($input)" x-on:keyup="$el.dispatchEvent(new Event('input'))" readonly />
                                         @else
-                                            <x-mary-input wire:model.live.debounce.500ms="products.{{ $index }}.unit_price" label="{{ ucfirst(__('laravel-crm::lang.price')) }}" prefix="$" x-mask:dynamic="$money($input)" x-on:keyup="$el.dispatchEvent(new Event('input'))" />
+                                            <x-mary-input wire:model.live.debounce.500ms="products.{{ $index }}.unit_price" label="{{ ucfirst(__('laravel-crm::lang.price')) }}" prefix="$" data-decimals="{{ \VentureDrake\LaravelCrm\Support\Money::inputDecimals($currency) }}" x-mask:dynamic="$money($input, '.', ',', $el.dataset.decimals)" x-on:keyup="$el.dispatchEvent(new Event('input'))" />
                                         @endif
                                     @endif
 
