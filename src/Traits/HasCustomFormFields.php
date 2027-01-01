@@ -3,6 +3,8 @@
 namespace VentureDrake\LaravelCrm\Traits;
 
 use Illuminate\Database\Eloquent\Model as EloquentModel;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use VentureDrake\LaravelCrm\Models\FieldModel;
 
@@ -184,6 +186,84 @@ trait HasCustomFormFields
 
             $this->fields[$fieldValue->field_id] = $this->customFieldFormValue($fieldValue->field, $fieldValue->value);
         }
+    }
+
+    /**
+     * Start a new record's custom fields from the record it is made from.
+     * Call this from a component's mount() method when creating.
+     *
+     * Only a field attached to both models is filled, and a value left blank
+     * on the source stays blank. Any other value the field no longer accepts,
+     * such as a deleted option or text from before the field became a date, is
+     * dropped and the default kept: it would stop the save on a control the
+     * user never touched, and may not even show there.
+     */
+    protected function prefillCustomFieldsFrom(EloquentModel $source): void
+    {
+        $this->initCustomFieldDefaults();
+
+        if (! method_exists($source, 'fields')) {
+            return;
+        }
+
+        $stored = $source->fields()->get()->keyBy('field_id');
+        $rules = $this->customFieldRules();
+
+        foreach ($this->customFields() as $field) {
+            if (! $stored->has($field->id)) {
+                continue;
+            }
+
+            $storedValue = $stored->get($field->id)->value;
+
+            if (! $this->isCheckboxValueReadable($field, $storedValue)) {
+                continue;
+            }
+
+            $value = $this->customFieldFormValue($field, $storedValue);
+
+            // Drop only the deleted options and keep the rest of the selection.
+            if ($field->type === 'checkbox_multiple') {
+                $options = $field->fieldOptions->pluck('id')->map(fn ($id) => (string) $id)->all();
+                $value = array_values(array_intersect($value, $options));
+            }
+
+            // Blank and unticked carry over even when the field is required.
+            if (! blank($value) && $value !== false) {
+                $key = "fields.{$field->id}";
+                $validator = Validator::make(
+                    ['fields' => [$field->id => $value]],
+                    Arr::only($rules, [$key, "{$key}.*"])
+                );
+
+                if ($validator->fails()) {
+                    continue;
+                }
+            }
+
+            $this->fields[$field->id] = $value;
+        }
+    }
+
+    /**
+     * Whether a stored value is one a checkbox field can hold. True for the
+     * other types, whose values are checked against their rules instead.
+     *
+     * This has to be asked of the stored value: converting it to form state
+     * ticks a single checkbox for any text, even "No", and empties a multiple
+     * one, so what is left from another field type would look valid.
+     */
+    protected function isCheckboxValueReadable($field, $value): bool
+    {
+        if ($value === null || $value === '') {
+            return true;
+        }
+
+        return match ($field->type) {
+            'checkbox' => in_array((string) $value, ['0', '1'], true),
+            'checkbox_multiple' => is_array(is_string($value) ? json_decode($value, true) : $value),
+            default => true,
+        };
     }
 
     /**

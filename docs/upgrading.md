@@ -807,6 +807,23 @@ Accept and Reject buttons. **USD, EUR, KWD and other currencies with decimals ar
 - **Product prices and deal lines can still hold a fraction.** It is rounded when it reaches one of the
   four documents.
 
+### Custom fields on an order made from a quote
+
+A new order made from a quote now starts with the quote's custom field values (#183). They can be changed
+before you save, and the quote itself is not changed.
+
+- **Only a field attached to both quotes and orders is copied.** To share one, open it under the custom
+  fields settings and tick both **Quotes** and **Orders** under **Attached to**.
+- **Separate fields with the same label are not matched.** If you have one "Project Code" for quotes and
+  another for orders, attach one of them to both. Existing records get that field's default, not the value
+  of the other field. Detaching or deleting the other field also deletes the values stored in it, so copy
+  any you need first.
+- **A field left blank or unticked on the quote stays that way on the order**, even if it has a default.
+- **An option that has been deleted since is not copied.** A select or radio then has its default.
+- **A value that no longer fits the field is not copied**, for example text stored before the field was
+  changed to a date. The order then starts with the field's default.
+- Existing orders and the API are not affected.
+
 ### SMS opt-out text and unsupported placeholders
 
 Every campaign SMS ends with "Reply STOP to opt out or visit" and an unsubscribe link. If the message has
@@ -1625,7 +1642,8 @@ clearing it, so an order's description, labels, custom field values and any addr
 type survive an edit, and so does a delivery's `delivered_on`. With `unallocated_owner` off, editing
 an order with no owner presets the select to the signed-in user, and the owner becomes required.
 `addresses` names `Billing` / `Shipping` address types, not ids. An order created from a quote still
-copies the quote's description when the field is hidden. The REST API is not affected by any of
+copies the quote's description when the field is hidden, but not its custom field values when
+`custom_fields` is off. The REST API is not affected by any of
 these keys.
 
 `delivery_expected_label` must be a key in the `laravel-crm::lang` file. `delivery_expected` and
