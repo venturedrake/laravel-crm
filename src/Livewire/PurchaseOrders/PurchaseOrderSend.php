@@ -13,7 +13,9 @@ use Mary\Traits\Toast;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mime\Exception\ExceptionInterface as MimeExceptionInterface;
 use VentureDrake\LaravelCrm\Http\Rules\EmailAddressList;
+use VentureDrake\LaravelCrm\Livewire\Traits\SuggestsRecipients;
 use VentureDrake\LaravelCrm\Mail\SendPurchaseOrder;
+use VentureDrake\LaravelCrm\Models\Person;
 use VentureDrake\LaravelCrm\Models\PurchaseOrder;
 use VentureDrake\LaravelCrm\Support\PdfContactDetails;
 use VentureDrake\LaravelCrm\Support\PdfLogo;
@@ -22,7 +24,7 @@ use VentureDrake\LaravelCrm\Support\PortalLink;
 
 class PurchaseOrderSend extends Component
 {
-    use AuthorizesRequests, Toast;
+    use AuthorizesRequests, SuggestsRecipients, Toast;
 
     public bool $showSendPurchaseOrder = false;
 
@@ -143,6 +145,11 @@ class PurchaseOrderSend extends Component
     public function generateUrl()
     {
         $this->signedUrl = PortalLink::for($this->purchaseOrder);
+    }
+
+    protected function recipientPerson(): ?Person
+    {
+        return $this->purchaseOrder?->person;
     }
 
     private function resetFields()

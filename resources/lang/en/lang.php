@@ -815,6 +815,7 @@ return [
     'quote_created_successfully' => 'quote created successfully',
     'quote_updated_successfully' => 'quote updated successfully',
     'send_me_a_copy' => 'send me a copy',
+    'no_primary_email_choose' => 'this contact has no primary email. Choose one:',
     'quote_sent_successfully' => 'quote sent successfully',
     'invoice_sent' => 'invoice sent',
     'invalid_email_address' => ":address isn't a valid email address",

@@ -112,10 +112,10 @@ class PurchaseOrderIndex extends Component
             // relations, which would otherwise lazy-load once per row.
             //
             // order backs the order-number cell, xeroPurchaseOrder the Xero
-            // action buttons, and person.primaryEmail the per-row
-            // <livewire:crm-purchase-order-send>, whose mount() pre-fills the
-            // To field.
-            ->with(['organization', 'person.primaryEmail', 'order', 'xeroPurchaseOrder'])
+            // action buttons, and person.primaryEmail and person.emails the
+            // per-row <livewire:crm-purchase-order-send>, which pre-fills the
+            // To field, or offers the addresses when none is the primary one.
+            ->with(['organization', 'person.primaryEmail', 'person.emails', 'order', 'xeroPurchaseOrder'])
             ->when($this->search, fn (Builder $q) => $this->searchRecords($q, $this->search, ['reference']))
             ->when($this->user_id, fn (Builder $q) => $q->whereIn(config('laravel-crm.db_table_prefix').'purchase_orders.user_owner_id', $this->user_id))
             ->when($this->label_id, fn (Builder $q) => $q->whereHas('labels', fn (Builder $q) => $q->whereIn(config('laravel-crm.db_table_prefix').'labels.id', $this->label_id)))

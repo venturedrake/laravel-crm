@@ -3,14 +3,30 @@
         <div class="grid gap-3" wire:key="person">
             <div
                 class="autocomplete-input relative z-50"
-                x-data="{ open: false }"
+                x-data="{
+                    open: false,
+                    filled: {{ \Illuminate\Support\Js::from($filledContact ?? null) }},
+                    {{-- On the edit form, another name is another contact: drop the email and phone
+                         filled in from the old one, now rather than in a response, which could
+                         overwrite what is typed in them by then. Anything changed is kept. --}}
+                    clearFilled(name) {
+                        if (! this.filled || this.$wire.contactCleared || this.$wire.person_id != this.filled.id || name.trim() === this.filled.name) return;
+                        this.$wire.contactCleared = true;
+                        const types = { email: 'work', phone: 'mobile' };
+                        for (const [field, detail] of Object.entries(this.filled.details)) {
+                            if (this.$wire[field] !== detail.value) continue;
+                            this.$wire[field] = null;
+                            if (this.$wire[field + '_type'] === detail.type) this.$wire[field + '_type'] = types[field];
+                        }
+                    },
+                }"
                 @click.outside="open = false"
             >
                 <x-mary-input
                     wire:model.live="person_name"
                     wire:keyup="searchPeople"
                     @focus="open = true"
-                    @input="open = true"
+                    @input="open = true; clearFilled($event.target.value)"
                     @keydown.tab="open = false"
                     @keydown.escape="if (open) { open = false; $event.stopPropagation() }"
                     autocomplete="off"

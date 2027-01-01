@@ -15,7 +15,9 @@ use Mary\Traits\Toast;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mime\Exception\ExceptionInterface as MimeExceptionInterface;
 use VentureDrake\LaravelCrm\Http\Rules\EmailAddressList;
+use VentureDrake\LaravelCrm\Livewire\Traits\SuggestsRecipients;
 use VentureDrake\LaravelCrm\Mail\SendQuote;
+use VentureDrake\LaravelCrm\Models\Person;
 use VentureDrake\LaravelCrm\Models\Quote;
 use VentureDrake\LaravelCrm\Services\QuoteStateService;
 use VentureDrake\LaravelCrm\Support\PdfContactDetails;
@@ -25,7 +27,7 @@ use VentureDrake\LaravelCrm\Support\PortalLink;
 
 class QuoteSend extends Component
 {
-    use AuthorizesRequests, Toast;
+    use AuthorizesRequests, SuggestsRecipients, Toast;
 
     public bool $showSendQuote = false;
 
@@ -178,6 +180,11 @@ class QuoteSend extends Component
     public function generateUrl()
     {
         $this->signedUrl = PortalLink::for($this->quote);
+    }
+
+    protected function recipientPerson(): ?Person
+    {
+        return $this->quote?->person;
     }
 
     private function resetFields()

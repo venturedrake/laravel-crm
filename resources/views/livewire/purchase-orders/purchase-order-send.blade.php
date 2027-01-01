@@ -13,6 +13,7 @@
         <x-mary-form wire:submit="send">
             <div class="space-y-3"> 
                 <x-mary-input wire:model="to" label="{{ ucfirst(__('laravel-crm::lang.to')) }}" />
+                @include('laravel-crm::livewire.partials.recipient-suggestions')
                 <x-mary-input wire:model="subject" label="{{ ucfirst(__('laravel-crm::lang.subject')) }}" />
                 <x-mary-textarea wire:model="message" label="{{ ucfirst(__('laravel-crm::lang.message')) }}" rows="10" />
                 <x-mary-checkbox wire:model="cc" label="{{ ucfirst(__('laravel-crm::lang.send_me_a_copy')) }}" />

@@ -848,6 +848,37 @@ before you save, and the quote itself is not changed.
   changed to a date. The order then starts with the field's default.
 - Existing orders and the API are not affected.
 
+### Contacts with no primary email or phone
+
+If a person, organization or lead has one email, it is now used as the primary one even if it is not
+marked (#187). The same goes for a phone number. Before, the People list and the To field of the Send
+drawers were blank for such a contact.
+
+- **The lead, deal, quote, order, invoice and purchase order pages show it too**, and the lead edit form
+  fills it in.
+- **Your own PDF and portal templates can show more than before**, if they print the contact's `$email` or
+  `$phone`. The templates in the package do not.
+- **The Xero contact sync is not affected.** It still updates only an email that is marked primary, and adds
+  one if there is none.
+- **With several and none marked primary, none is chosen.** To stays blank, and the quote, invoice and
+  purchase order Send drawers list the addresses to click. Mark one as primary to have it filled in.
+- **Postal addresses are not affected.** They still have to be marked.
+- **The lead edit form clears the old contact's email and phone when you enter another name.** Before, if they
+  were marked primary, they were saved on the new contact too. Anything you typed is kept. This also happens
+  if you correct a typo in the name, because the form treats any other name as a new contact.
+  Typing the old name back does not link the contact again. Pick them from the list, and their email and
+  phone come back too.
+- No records are changed.
+- **Re-publish these views** if you have published them. An old copy of a Send drawer fills in a sole email,
+  but does not list the addresses when there are several. An old copy of the lead form clears the old
+  contact's details a moment later, which can overwrite an email or phone you are already typing:
+  - `livewire/quotes/quote-send.blade.php`
+  - `livewire/invoices/invoice-send.blade.php`
+  - `livewire/purchase-orders/purchase-order-send.blade.php`
+  - `livewire/leads/lead-form.blade.php`
+
+`livewire/partials/recipient-suggestions.blade.php` is new.
+
 ### SMS opt-out text and unsupported placeholders
 
 Every campaign SMS ends with "Reply STOP to opt out or visit" and an unsubscribe link. If the message has

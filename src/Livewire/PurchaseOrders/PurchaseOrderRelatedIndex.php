@@ -53,8 +53,9 @@ class PurchaseOrderRelatedIndex extends Component
     #[Computed]
     public function purchaseOrders(): Collection
     {
-        // organization/person back the preview button's `$purchaseOrder->title`.
-        return $this->model->purchaseOrders()->with(['organization', 'person'])->latest()->get();
+        // organization/person back the preview button's `$purchaseOrder->title`;
+        // person.primaryEmail and person.emails each row's Send drawer.
+        return $this->model->purchaseOrders()->with(['organization', 'person.primaryEmail', 'person.emails'])->latest()->get();
     }
 
     public function delete($id): void

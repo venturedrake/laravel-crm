@@ -56,6 +56,8 @@ trait HasPersonSuggest
             if (property_exists($this, 'organization_name') && ! $this->organization_name && method_exists($this, 'generateTitleString')) {
                 $this->generateTitleString($person->name);
             }
+
+            $this->personLinkChanged();
         }
 
         $this->showPeople = false;
@@ -71,8 +73,16 @@ trait HasPersonSuggest
         if ($property === 'person_name' && $this->person_id
             && trim((string) $value) !== Person::find($this->person_id)?->name) {
             $this->person_id = null;
+
+            $this->personLinkChanged();
         }
     }
+
+    /**
+     * Called after a person is linked or the link is dropped, for a form that
+     * shows details of the linked person.
+     */
+    protected function personLinkChanged(): void {}
 
     public function hidePeople()
     {

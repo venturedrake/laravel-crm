@@ -145,3 +145,28 @@ it('shows each row\'s delete warning without a query per row', function () {
             'records' => '3 deals',
         ]))));
 });
+
+it('shows a contact\'s only email and phone when they are not marked primary', function () {
+    $person = Person::create(['first_name' => 'Ada']);
+    $person->emails()->create(['address' => 'ada@example.com', 'primary' => 0]);
+    $person->phones()->create(['number' => '0400 555 111', 'primary' => 0]);
+
+    Livewire::test(PersonIndex::class)
+        ->assertSee('ada@example.com')
+        ->assertSee('0400 555 111');
+});
+
+it('shows no email or phone when there are several and none is marked primary', function () {
+    $person = Person::create(['first_name' => 'Ada']);
+
+    foreach (['one', 'two'] as $i => $name) {
+        $person->emails()->create(['address' => $name.'@example.com', 'primary' => 0]);
+        // Spaces, because the ids in the page are hex and can hold any digits.
+        $person->phones()->create(['number' => '0400 555 11'.$i, 'primary' => 0]);
+    }
+
+    Livewire::test(PersonIndex::class)
+        ->assertSee('Ada')
+        ->assertDontSee('@example.com')
+        ->assertDontSee('0400 555');
+});

@@ -20,6 +20,14 @@ class LeadEdit extends Component
 
     public ?Lead $lead = null;
 
+    /**
+     * Whether the email and phone filled in from the lead's person have been
+     * cleared, so that the same ones entered for a new person are kept. The
+     * form sets it with the name: Livewire sends no update for a value that is
+     * what the server has already.
+     */
+    public bool $contactCleared = false;
+
     public function mount(Lead $lead)
     {
         $this->lead = $lead;
@@ -38,15 +46,7 @@ class LeadEdit extends Component
             $this->address_country = $address->country;
         }
 
-        if ($email = $lead->getPrimaryEmail()) {
-            $this->email = $email->address;
-            $this->email_type = $email->type ?: 'work';
-        }
-
-        if ($phone = $lead->getPrimaryPhone()) {
-            $this->phone = $phone->number;
-            $this->phone_type = $phone->type ?: 'mobile';
-        }
+        $this->fillContactDetails();
 
         $this->title = $lead->title;
         $this->description = $lead->description;
@@ -59,6 +59,74 @@ class LeadEdit extends Component
         $this->lead_source_id = $lead->lead_source_id;
 
         $this->loadCustomFields($lead);
+    }
+
+    /**
+     * The email and phone the form is filled in with, by property.
+     *
+     * @return array<string, array{value: string, type: string}>
+     */
+    private function contactDetails(): array
+    {
+        $email = $this->lead->getPrimaryEmail();
+        $phone = $this->lead->getPrimaryPhone();
+
+        return array_filter([
+            'email' => $email ? ['value' => $email->address, 'type' => $email->type ?: 'work'] : null,
+            'phone' => $phone ? ['value' => $phone->number, 'type' => $phone->type ?: 'mobile'] : null,
+        ]);
+    }
+
+    private function fillContactDetails(): void
+    {
+        foreach ($this->contactDetails() as $field => $detail) {
+            if (! $this->{$field}) {
+                $this->{$field} = $detail['value'];
+                $this->{$field.'_type'} = $detail['type'];
+            }
+        }
+    }
+
+    /**
+     * The email and phone filled in are those of the lead's person. Saving
+     * copies the form's to a new person, so they must not stay when another
+     * name is entered. Anything the user changed does.
+     *
+     * The form clears them in the browser first, as the name is typed: clearing
+     * them only here would overwrite what is typed in them before the response
+     * arrives. This is for a suggestion that is picked, and for a published
+     * copy of the form.
+     */
+    protected function personLinkChanged(): void
+    {
+        if (! $person = $this->lead->person) {
+            return;
+        }
+
+        if ((int) $this->person_id === $person->id) {
+            $this->fillContactDetails();
+            $this->contactCleared = false;
+
+            return;
+        }
+
+        if ($this->contactCleared) {
+            return;
+        }
+
+        $this->contactCleared = true;
+
+        foreach ($this->contactDetails() as $field => $detail) {
+            if ($this->{$field} !== $detail['value']) {
+                continue;
+            }
+
+            $this->reset($field);
+
+            if ($this->{$field.'_type'} === $detail['type']) {
+                $this->reset($field.'_type');
+            }
+        }
     }
 
     protected function savedPhones(): array
@@ -114,6 +182,10 @@ class LeadEdit extends Component
 
     public function render()
     {
-        return view('laravel-crm::livewire.leads.lead-edit');
+        $person = $this->lead->person;
+
+        return view('laravel-crm::livewire.leads.lead-edit', [
+            'filledContact' => $person ? ['id' => $person->id, 'name' => $person->name, 'details' => $this->contactDetails()] : null,
+        ]);
     }
 }

@@ -7,6 +7,8 @@ use VentureDrake\LaravelCrm\Livewire\Orders\OrderIndex;
 use VentureDrake\LaravelCrm\Livewire\Organizations\OrganizationIndex;
 use VentureDrake\LaravelCrm\Livewire\People\PersonIndex;
 use VentureDrake\LaravelCrm\Livewire\Products\ProductIndex;
+use VentureDrake\LaravelCrm\Livewire\PurchaseOrders\PurchaseOrderIndex;
+use VentureDrake\LaravelCrm\Livewire\PurchaseOrders\PurchaseOrderSend;
 use VentureDrake\LaravelCrm\Livewire\Quotes\QuoteIndex;
 use VentureDrake\LaravelCrm\Livewire\Tasks\TaskIndex;
 use VentureDrake\LaravelCrm\Models\Deal;
@@ -23,6 +25,7 @@ use VentureDrake\LaravelCrm\Models\Pipeline;
 use VentureDrake\LaravelCrm\Models\PipelineStage;
 use VentureDrake\LaravelCrm\Models\Product;
 use VentureDrake\LaravelCrm\Models\ProductCategory;
+use VentureDrake\LaravelCrm\Models\PurchaseOrder;
 use VentureDrake\LaravelCrm\Models\Quote;
 use VentureDrake\LaravelCrm\Models\Task;
 use VentureDrake\LaravelCrm\Models\TaxRate;
@@ -283,6 +286,33 @@ dataset('indexComponents', [
             VentureDrake\LaravelCrm\Http\Helpers\CheckAmount\subTotal($row);
             VentureDrake\LaravelCrm\Http\Helpers\CheckAmount\tax($row);
             VentureDrake\LaravelCrm\Http\Helpers\CheckAmount\total($row);
+        },
+    ],
+
+    'purchase orders' => [
+        PurchaseOrderIndex::class,
+        'purchaseOrders',
+        function () {
+            // Two emails, neither primary, so the row's Send drawer has to
+            // list them (#187).
+            $person = Person::create(['first_name' => 'Ada']);
+            $person->emails()->create(['address' => 'ada@example.com', 'primary' => 0]);
+            $person->emails()->create(['address' => 'ada@example.org', 'primary' => 0]);
+
+            PurchaseOrder::create(indexRowMoney() + [
+                'person_id' => $person->id,
+                'organization_id' => Organization::create(['name' => 'Analytical Engines'])->id,
+                'order_id' => Order::create(indexRowMoney())->id,
+            ]);
+        },
+        function ($row) {
+            $row->title;
+            $row->order?->order_id;
+            $row->xeroPurchaseOrder;
+
+            $send = new PurchaseOrderSend;
+            $send->purchaseOrder = $row;
+            expect($send->recipientSuggestions())->toBe(['ada@example.com', 'ada@example.org']);
         },
     ],
 ]);

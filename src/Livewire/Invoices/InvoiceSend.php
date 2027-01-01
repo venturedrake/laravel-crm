@@ -15,8 +15,10 @@ use Mary\Traits\Toast;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mime\Exception\ExceptionInterface as MimeExceptionInterface;
 use VentureDrake\LaravelCrm\Http\Rules\EmailAddressList;
+use VentureDrake\LaravelCrm\Livewire\Traits\SuggestsRecipients;
 use VentureDrake\LaravelCrm\Mail\SendInvoice;
 use VentureDrake\LaravelCrm\Models\Invoice;
+use VentureDrake\LaravelCrm\Models\Person;
 use VentureDrake\LaravelCrm\Support\PdfContactDetails;
 use VentureDrake\LaravelCrm\Support\PdfLogo;
 use VentureDrake\LaravelCrm\Support\PdfTemplateRegistry;
@@ -25,7 +27,7 @@ use VentureDrake\LaravelCrm\Support\XeroInvoiceDocument;
 
 class InvoiceSend extends Component
 {
-    use AuthorizesRequests, Toast;
+    use AuthorizesRequests, SuggestsRecipients, Toast;
 
     public bool $showSendInvoice = false;
 
@@ -192,6 +194,11 @@ class InvoiceSend extends Component
     {
         // Xero's online invoice link for an invoice in Xero, else the portal's.
         $this->signedUrl = XeroInvoiceDocument::onlineUrl($this->invoice) ?? PortalLink::for($this->invoice);
+    }
+
+    protected function recipientPerson(): ?Person
+    {
+        return $this->invoice?->person;
     }
 
     private function resetFields()

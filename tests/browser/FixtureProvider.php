@@ -351,6 +351,54 @@ class FixtureProvider extends ServiceProvider
             });
             // Issue #169: the person and organization of narrowContacts().
             Route::get('/fixture/contact-narrow', fn () => array_map(fn ($model) => $model->id, self::narrowContacts(Auth::user())));
+            // Issue #187: the person form, the people list and the three Send
+            // drawers. person-result finds a person by first name, and
+            // person-documents makes a quote, an invoice and a purchase order
+            // for one.
+            Route::get('/fixture/person/{person?}', function ($person = null) {
+                $parameters = $person ? ['person' => Person::findOrFail($person)] : [];
+
+                return view()->file(__DIR__.'/page.blade.php', ['component' => 'crm-person-'.($person ? 'edit' : 'create'), 'parameters' => $parameters]);
+            });
+            Route::get('/fixture/people', fn () => view()->file(__DIR__.'/page.blade.php', ['component' => 'crm-person-index', 'parameters' => []]));
+            Route::get('/fixture/person-result/{name}', function ($name) {
+                $person = Person::where('first_name', $name)->first();
+
+                return ['id' => $person?->id, 'emails' => $person?->emails()->orderBy('id')->get(['address', 'primary'])];
+            });
+            Route::get('/fixture/person-documents/{person}', function (Person $person) {
+                $attributes = ['currency' => 'USD', 'person_id' => $person->id, 'user_owner_id' => Auth::id()];
+
+                return [
+                    'quote' => Quote::create($attributes + ['title' => 'Browser send quote'])->id,
+                    'invoice' => Invoice::create($attributes)->id,
+                    'purchase-order' => PurchaseOrder::create($attributes)->id,
+                ];
+            });
+            Route::get('/fixture/send/{family}/{id}', function ($family, $id) {
+                [$type] = self::families()[$family];
+                $class = 'VentureDrake\\LaravelCrm\\Models\\'.$type;
+
+                return view()->file(__DIR__.'/page.blade.php', ['component' => 'crm-'.$family.'-send', 'parameters' => [lcfirst($type) => $class::findOrFail($id)]]);
+            });
+            // Issue #187: the edit form of a new lead for a new person, with or
+            // without an email and a phone, and the person the lead has now.
+            Route::get('/fixture/lead-contact/{details}', function ($details) {
+                Pipeline::firstOrCreate(['model' => Lead::class], ['name' => 'Lead'])->pipelineStages()->firstOrCreate(['name' => 'New'], ['order' => 0]);
+                $person = Person::create(['first_name' => 'Pat']);
+                if ($details === 'with') {
+                    $person->emails()->create(['address' => 'pat@example.test', 'type' => 'home', 'primary' => 0]);
+                    $person->phones()->create(['number' => '+61400000000', 'type' => 'work', 'primary' => 0]);
+                }
+
+                return ['id' => Lead::create(['title' => 'Browser lead', 'currency' => 'USD', 'person_id' => $person->id, 'user_owner_id' => Auth::id()])->id, 'person' => $person->id];
+            });
+            Route::get('/fixture/lead-edit/{lead}', fn (Lead $lead) => view()->file(__DIR__.'/page.blade.php', ['component' => 'crm-lead-edit', 'parameters' => ['lead' => $lead]]));
+            Route::get('/fixture/lead-person/{lead}', fn (Lead $lead) => [
+                'name' => $lead->person?->name,
+                'emails' => $lead->person?->emails()->get(['address', 'type']),
+                'phones' => $lead->person?->phones()->get(['number', 'type']),
+            ]);
             // Issue #180: one of each document, with every value as long as it
             // gets: a two-line quote with a product variation, the order made
             // from it with a billing and a shipping address, that order's part
