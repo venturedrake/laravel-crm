@@ -23,7 +23,9 @@
                 @endif
             @else
                 @can('edit crm leads')
-                    | <x-mary-button label="{{ ucfirst(__('laravel-crm::lang.convert')) }}" link="{{ route('laravel-crm.deals.create', ['model' => 'lead', 'id' => $lead->id]) }}" class="btn-sm btn-success text-white" responsive  />
+                    @can('create', \VentureDrake\LaravelCrm\Models\Deal::class)
+                        | <x-mary-button label="{{ ucfirst(__('laravel-crm::lang.convert')) }}" link="{{ route('laravel-crm.deals.create', ['model' => 'lead', 'id' => $lead->id]) }}" class="btn-sm btn-success text-white" responsive  />
+                    @endcan
                 @endcan
             @endif
             @endhasdealsenabled
