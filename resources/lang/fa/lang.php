@@ -1012,4 +1012,7 @@ return [
     'xero_organization_missing' => 'Xero برای :document به یک مخاطب نیاز دارد. سازمانی را انتخاب کنید که به یک مخاطب Xero پیوند داده شده باشد.',
     'xero_contact_missing' => ':name به یک مخاطب Xero پیوند داده نشده است. ابتدا همگام‌سازی مخاطبان Xero را اجرا کنید یا آن را پیوند دهید.',
     'xero_online_invoice_link_hint' => 'این پیوند آنلاین فاکتور در Xero است.',
+
+    // The Xero settings page when the optional Xero package isn't installed
+    'xero_unavailable' => 'یکپارچه‌سازی Xero در این CRM در دسترس نیست. برای استفاده از آن، از فردی که نصب CRM شما را مدیریت می‌کند بخواهید آن را راه‌اندازی کند.',
 ];

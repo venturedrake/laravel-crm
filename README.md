@@ -98,7 +98,7 @@ composer require dcblogdev/laravel-xero:1.1.3
 
 It is not required by default because every published version of it caps `guzzlehttp/guzzle` at `^7.9.3`, which would make this package uninstallable in any app that has moved to Guzzle 8 — including a stock Laravel 13.32+ app. Installing it holds your app on Guzzle 7 until upstream ships a Guzzle 8 release.
 
-Without it the CRM runs normally and the Xero integration is simply inert: nothing errors, and **Settings → Integrations → Xero** tells you what to install.
+Without it the CRM runs normally and the Xero integration is simply inert: nothing errors, and **Settings → Integrations → Xero** says that Xero isn't available.
 
 ## Updating
 
