@@ -6,8 +6,8 @@ Security fixes are released for the latest minor release of Laravel CRM 2.x. Ple
 
 | Version         | Supported          |
 | --------------- | ------------------ |
-| 2.4.x (latest)  | :white_check_mark: |
-| < 2.4           | :x:                |
+| 2.8.x (latest)  | :white_check_mark: |
+| < 2.8           | :x:                |
 
 ## Reporting a Vulnerability
 

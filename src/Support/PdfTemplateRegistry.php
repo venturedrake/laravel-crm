@@ -88,7 +88,7 @@ class PdfTemplateRegistry
             'd67ce65e2291f5573fa8e7b9632cd41f', // 2.7.0 to 2.7.6
             '2b8d6537941a835465de435e378b4830', // 2.7.7 to 2.7.8
             'eb951876af3b7596d6951f8906d8810f', // 2.7.9
-            '0c4a156561e02d693dd06a6b8f3be392', // payments on invoice PDFs (#190)
+            '0c4a156561e02d693dd06a6b8f3be392', // 2.8.0
         ],
         'order' => [
             '42536c1bfb79b0a38416acc522b05779', // 2.4.0
@@ -96,7 +96,7 @@ class PdfTemplateRegistry
             '12c91972288cdb85877d3c95e84c93ba', // 2.5.0 to 2.6.0
             'c277f16cc661474980b7fd04443c7635', // 2.7.0 to 2.7.6
             '3c89972125fbb577bdb6c8bc2284e0d8', // 2.7.7 to 2.7.8
-            '8d30cb458ac260566c69cbc0df4fbd6e', // 2.7.9
+            '8d30cb458ac260566c69cbc0df4fbd6e', // 2.7.9 to 2.8.0
         ],
         'purchase-order' => [
             'f61482b79ef60f2be40f40ed2f9a99d4', // 2.4.0
@@ -105,7 +105,7 @@ class PdfTemplateRegistry
             '47c0b270aa5f19995aa392bead551bf3', // 2.6.0
             '12cb448ba982b742cada5fac08341b46', // 2.7.0 to 2.7.6
             '0e9e9db3af6631bb17f808a8f49483b2', // 2.7.7 to 2.7.8
-            '0b9c5673311d79353dedfa80353e7c94', // 2.7.9
+            '0b9c5673311d79353dedfa80353e7c94', // 2.7.9 to 2.8.0
         ],
         'delivery' => [
             '211906d98bc0a39c3d76495b54024f8a', // 2.4.0
@@ -113,7 +113,7 @@ class PdfTemplateRegistry
             '8789d1defaa349281e4096dc6dde219a', // 2.5.0
             'daae03e57543b5d471ff20be21ed0bbd', // 2.6.0
             'e5013658fcd2c6b1b372c471bdd7e7ba', // 2.7.0 to 2.7.2
-            'b29d2028fc4a081bee7391ec8646a880', // 2.7.3 to 2.7.9
+            'b29d2028fc4a081bee7391ec8646a880', // 2.7.3 to 2.8.0
         ],
         'quote' => [
             'faad70bb67eafc579b53b7fd6e5baf04', // 2.4.0
@@ -121,7 +121,7 @@ class PdfTemplateRegistry
             '7f60c4e7a1cd4cf3c7636a1a0089f481', // 2.5.0 to 2.6.0
             'a17309a50893650dac6090ec1603f59c', // 2.7.0 to 2.7.6
             'aca74ca2c43366eda8791927efab5e82', // 2.7.7 to 2.7.8
-            '4b086059a7bdac7129d9878cf7ed3ee4', // 2.7.9
+            '4b086059a7bdac7129d9878cf7ed3ee4', // 2.7.9 to 2.8.0
         ],
     ];
 

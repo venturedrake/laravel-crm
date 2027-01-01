@@ -374,7 +374,95 @@ exists and composer reports the script returned a non-zero exit code. Delete the
 
 ## Version-specific notes
 
-## Unreleased
+## 2.8.0
+
+This minor release fixes several security problems, most of them in installs with teams, and lets teams
+share the default roles. It also changes what `laravelcrm:update` and the API do. **Back up your database
+first**, then run these commands in the host application when upgrading from 2.7.9:
+
+```bash
+composer update venturedrake/laravel-crm livewire/livewire
+php artisan laravelcrm:update
+php artisan migrate                        # only if your own app has pending migrations
+```
+
+In a production deploy, add `--force` to both Artisan commands:
+
+```bash
+php artisan laravelcrm:update --force
+php artisan migrate --force
+```
+
+**Check these before you deploy:**
+
+- **Your deploy script.** `laravelcrm:update` no longer runs your application's own migrations. See
+  [`laravelcrm:update` no longer runs your own migrations](#laravelcrmupdate-no-longer-runs-your-own-migrations).
+- **Teams installs with more than 100 role copies to merge.** `laravelcrm:update` stops with a non-zero
+  exit code until you have run `php artisan laravelcrm:consolidate-roles --force`. Run that command without
+  `--force` first to see what it would change. See
+  [Teams share the default roles](#teams-share-the-default-roles).
+- **Teams installs with their own Team model.** Set `LARAVEL_CRM_HOST_TEAM_MODEL` if your user model has
+  neither a `currentTeam()` nor an `ownedTeams()` relation. **Without one of the three, a security hole stays
+  open** if your app also has an `App\Models\Team` that is not its tenant: whoever creates one can become
+  the CRM Owner of a tenant. See
+  [Teams installs with their own Team model](#teams-installs-with-their-own-team-model).
+- **Teams installs that have had users with no current team, or that use the API.** Two security problems
+  let such users change records of other teams. See [Users with no current team](#users-with-no-current-team)
+  and [`X-Team-ID` in the API](#x-team-id-in-the-api) for what to check.
+- **API clients.** Some requests that used to work now get a `422` or a `404`. See
+  [Unit prices in currencies without decimals](#unit-prices-in-currencies-without-decimals),
+  [Amounts in currencies with three decimals](#amounts-in-currencies-with-three-decimals) and
+  [`X-Team-ID` in the API](#x-team-id-in-the-api).
+
+### Two migrations
+
+Both are in `database/updates/`, and `laravelcrm:update` runs them. Each checks first, so running it again
+changes nothing.
+
+| Migration | What it does | Reversible |
+|---|---|---|
+| `2026_12_27_000001_add_crm_columns_to_roles_permissions_and_users_tables` | Adds the CRM's columns to `roles`, `permissions` and `users` if they are missing. Most installs have them already | No, rolling back leaves the columns in place |
+| `2026_12_30_000001_add_crm_permissions_seen_to_roles_table` | Adds `crm_permissions_seen` to `roles`, and fills it in for the role copies of existing teams | Yes |
+
+### New config key
+
+`role_id_columns` is an empty list by default. You need it only with teams on, if one of your own tables
+stores the ids of CRM roles: see [Your own tables with role ids](#your-own-tables-with-role-ids). It arrives
+through `mergeConfigFrom`, so you do not need to re-publish the config.
+
+### Assets rebuilt
+
+This release ships a new `app-*.js`, a new `app-*.css` and a new `manifest.json`. The composer hook
+(`laravelcrm:upgrade`) republishes them, and `laravelcrm:update` runs it too. If your deploy skips both, run
+`php artisan laravelcrm:upgrade`.
+
+### All views to re-publish
+
+If you have published views into `resources/views/vendor/laravel-crm`, this release changes these 46. Some
+are in more than one row.
+
+| Views | What you miss if you keep the old copy |
+|---|---|
+| `invoices/pdf.blade.php`, and `invoice.blade.php` in each of `pdfs/bold/`, `pdfs/compact/`, `pdfs/modern/` and `pdfs/professional/` | [Payments and the balance due](#payments-on-invoice-pdfs) on invoice PDFs (#190) |
+| `livewire/dashboard.blade.php` | [The totals in other currencies](#dashboard-totals-per-currency) (#176), and the fix for narrow screens (#180) |
+| `livewire/deals/deal-show.blade.php`, `livewire/deliveries/delivery-show.blade.php`, `livewire/features/feature-show.blade.php`, `livewire/invoices/invoice-show.blade.php`, `livewire/leads/lead-show.blade.php`, `livewire/orders/order-show.blade.php`, `livewire/purchase-orders/purchase-order-show.blade.php`, `livewire/quotes/quote-show.blade.php` | The fix for narrow screens (#180). An old copy still scrolls sideways |
+| `livewire/leads/lead-index.blade.php`, `livewire/leads/lead-show.blade.php`, `livewire/kanban-board/record.blade.php` | Convert is hidden from users who cannot create deals (#185). With an old copy it still leads them to a 403 |
+| `livewire/model-products.blade.php`, `livewire/invoices/invoice-pay.blade.php`, `livewire/products/product-form.blade.php` | [The error for a third decimal](#amounts-in-currencies-with-three-decimals) in currencies such as KWD (#179). An old copy of the product form can also lose a price typed just after the tax rate or currency is changed |
+| `livewire/quotes/quote-send.blade.php`, `livewire/invoices/invoice-send.blade.php`, `livewire/purchase-orders/purchase-order-send.blade.php`, `livewire/leads/lead-form.blade.php` | [The list of addresses to choose from](#contacts-with-no-primary-email-or-phone) in the Send drawers, and the fix for the old contact's details on the lead form (#187) |
+| `livewire/settings/permissions/role-form.blade.php`, `livewire/settings/permissions/role-index.blade.php`, `livewire/settings/permissions/role-show.blade.php` | [Resetting a role, and editing Admin](#teams-share-the-default-roles), with teams on |
+| `livewire/settings/integrations/xero/xero-connect.blade.php` | [The buttons are hidden](#xero) from users who cannot connect Xero, and the new text when the Xero package is not installed (#189) |
+| `livewire/sms-campaigns/_placeholders.blade.php`, `livewire/sms-campaigns/_preview-drawer.blade.php`, `livewire/sms-campaigns/sms-campaign-create.blade.php`, `livewire/sms-campaigns/sms-campaign-form.blade.php`, `livewire/sms-campaigns/sms-campaign-show.blade.php`, `livewire/sms-templates/sms-template-form.blade.php`, `livewire/sms-templates/sms-template-show.blade.php` | [The warnings about unsupported placeholders](#sms-opt-out-text-and-unsupported-placeholders) (#182) |
+| `components/addresses.blade.php`, `livewire/model-addresses.blade.php`, `livewire/deals/deal-form.blade.php`, `livewire/deliveries/delivery-form.blade.php`, `livewire/invoices/invoice-form.blade.php`, `livewire/leads/lead-form.blade.php`, `livewire/orders/order-form.blade.php`, `livewire/orders/partials/order-address-fields.blade.php`, `livewire/products/product-form.blade.php`, `livewire/purchase-orders/purchase-order-form.blade.php`, `livewire/quotes/quote-form.blade.php`, `livewire/settings/setting-edit.blade.php` | [The search in country and currency dropdowns](#searchable-country-and-currency-dropdowns) (#172) |
+| `livewire/teams/team-show.blade.php` | The "Updated" label on the team page (#181) |
+| `livewire/profile/update-profile-information-form.blade.php` | The fix for `&#039;` in the profile text (#188) |
+
+These four are new: `components/searchable-select.blade.php`,
+`livewire/partials/recipient-suggestions.blade.php`, `livewire/settings/permissions/role-reset.blade.php` and
+`livewire/sms-campaigns/_unsupported-placeholders.blade.php`.
+
+If you have published the language files, add the new keys from `resources/lang/en/lang.php`.
+
+If you upgrade from an earlier version, also follow the 2.7.9 notes.
 
 ### `laravelcrm:update` no longer runs your own migrations
 

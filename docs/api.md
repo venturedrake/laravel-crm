@@ -245,7 +245,7 @@ Quote / order / invoice responses additionally carry `subtotal` and `total` (and
   `line_items.*.amount` is still required on invoice writes, but the stored line amount (and its tax) is now worked out from the line's `unit_price` and `quantity`, rounded
   to the cent. A posted amount that differs — e.g. a discounted line — is ignored; send the
   reduced `unit_price` instead. Quote and order lines still store the posted `amount`.
-- **`unit_price` has to be an amount the currency can hold.** *(Changed in the next release.)* In a
+- **`unit_price` has to be an amount the currency can hold.** *(Changed in 2.8.0.)* In a
   currency with no decimals, such as JPY, a `line_items.*.unit_price` of 18.49 is rejected with a
   `422` on quote / order / invoice writes, and nothing is saved. The currency is the request's
   `currency`, else the record's on a `PUT`, else `USD`. A line stored earlier at 18.49 cannot be
