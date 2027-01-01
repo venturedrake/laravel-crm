@@ -1485,7 +1485,7 @@ Route::group(['prefix' => 'integrations', 'middleware' => 'auth.laravel-crm'], f
 
         // Both routes stay registered even without dcblogdev/laravel-xero, because
         // the settings view and the app layout build links to them by name; they
-        // just bounce back to the settings screen, which explains what's missing.
+        // just bounce back to the settings screen, which says Xero is unavailable.
         Route::get('connect', function () {
             if (! XeroIntegration::installed()) {
                 return redirect(route('laravel-crm.integrations.xero'));

@@ -30,6 +30,7 @@ class LeadCreate extends Component
     public function mount()
     {
         $this->currency = Setting::currency()->value ?? 'USD';
+        $this->address_country = app('laravel-crm.settings')->get('country', 'United States');
         $this->pipeline = Pipeline::where('model', get_class(new Lead))->first();
         $this->pipeline_stage_id = $this->pipeline?->pipelineStages->first()?->id;
         $this->user_owner_id = auth()->user()->id;

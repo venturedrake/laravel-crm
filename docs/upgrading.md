@@ -736,9 +736,13 @@ goes for the Livewire pages of your own app as well.
 - **API requests with an `X-Team-ID` header now use the Xero account of that team.** They used the one of
   the user's current team, so a product created for one team could be sent to the Xero of another. If
   you use the API that way, check both accounts. See [`X-Team-ID` in the API](#x-team-id-in-the-api).
+- **Without the optional Xero package, the page no longer shows how to install it** (#189). Every CRM user
+  can open it, so it now says that Xero isn't available and to ask whoever manages the CRM. The install
+  command is in the [README](../README.md#optional-integrations). The text is a new language key,
+  `xero_unavailable`, in `en` and `fa`.
 
 If you published the view `livewire/settings/integrations/xero/xero-connect.blade.php`, it still works,
-but shows the buttons to everyone.
+but shows the buttons to everyone and, without the package, the old install instructions.
 
 ### A CRM domain together with teams
 

@@ -38,7 +38,9 @@
             @scope('actions', $lead)
                 <div class="flex gap-1 justify-end">
                     @can('edit crm leads')
-                        <x-mary-button label="{{ ucfirst(__('laravel-crm::lang.convert')) }}" link="{{ route('laravel-crm.deals.create', ['model' => 'lead', 'id' => $lead->id]) }}" class="btn-sm btn-success text-white"  />
+                        @can('create', \VentureDrake\LaravelCrm\Models\Deal::class)
+                            <x-mary-button label="{{ ucfirst(__('laravel-crm::lang.convert')) }}" link="{{ route('laravel-crm.deals.create', ['model' => 'lead', 'id' => $lead->id]) }}" class="btn-sm btn-success text-white"  />
+                        @endcan
                     @endcan
                     @can('view crm leads')
                         <x-mary-button icon="o-eye" link="{{ url(route('laravel-crm.leads.show', $lead)) }}" class="btn-sm btn-square btn-outline" />

@@ -1,7 +1,7 @@
 <div>
     <x-mary-form wire:submit="updateProfileInformation">
-        <x-mary-card title="{{ ucfirst(__('laravel-crm::lang.profile_information')) }}"
-                     subtitle="{{ __('laravel-crm::lang.profile_information_subtitle') }}" separator>
+        <x-mary-card :title="ucfirst(__('laravel-crm::lang.profile_information'))"
+                     :subtitle="__('laravel-crm::lang.profile_information_subtitle')" separator>
             <div class="grid gap-4">
                 @if (\Schema::hasColumn($user->getTable(), 'profile_photo_path'))
                     <div class="flex items-center gap-4">

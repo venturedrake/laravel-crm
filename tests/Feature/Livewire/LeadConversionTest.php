@@ -9,6 +9,9 @@
  * form and the API. The show page now says so and links the deal, DealCreate
  * turns a converted lead away, and DealService refuses it for every caller.
  * Conversion also moves the lead to its pipeline's won stage.
+ *
+ * Convert opens deal create, so it is offered only to a user that page lets in.
+ * With Deals disabled, or without 'create crm deals', it led to a 403 (#185).
  */
 
 use Illuminate\Support\Facades\Gate;
@@ -17,6 +20,8 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 use VentureDrake\LaravelCrm\Livewire\Deals\DealCreate;
+use VentureDrake\LaravelCrm\Livewire\Leads\LeadBoard;
+use VentureDrake\LaravelCrm\Livewire\Leads\LeadIndex;
 use VentureDrake\LaravelCrm\Livewire\Leads\LeadShow;
 use VentureDrake\LaravelCrm\Models\Deal;
 use VentureDrake\LaravelCrm\Models\Lead;
@@ -63,6 +68,41 @@ function convertLead(Lead $lead)
         ->set('amount', 100)
         ->call('save');
 }
+
+/**
+ * The hrefs on a lead's list, show or board page. Decoded, because a raw "&" in an
+ * expected URL never matches the escaped one and an assertDontSee would always pass.
+ */
+function leadPageLinks(string $component, Lead $lead): array
+{
+    $html = Livewire::test($component, $component === LeadShow::class ? ['lead' => $lead] : [])->html();
+
+    preg_match_all('/href="([^"]*)"/', $html, $matches);
+
+    return array_map(fn ($href) => html_entity_decode($href), $matches[1]);
+}
+
+function convertUrl(Lead $lead): string
+{
+    return route('laravel-crm.deals.create', ['model' => 'lead', 'id' => $lead->id]);
+}
+
+/** A lead on a pipeline stage, which the board needs to show it. */
+function stagedLead(): Lead
+{
+    $pipeline = leadPipeline(['New']);
+
+    return newLead([
+        'pipeline_id' => $pipeline->id,
+        'pipeline_stage_id' => $pipeline->pipelineStages()->first()->id,
+    ]);
+}
+
+dataset('lead pages', [
+    'list' => [LeadIndex::class],
+    'show' => [LeadShow::class],
+    'board' => [LeadBoard::class],
+]);
 
 beforeEach(function () {
     Setting::updateOrCreate(['name' => 'currency'], ['value' => 'USD']);
@@ -123,7 +163,56 @@ describe('the lead show page', function () {
     });
 });
 
+describe('the Convert link', function () {
+    it('is offered to a user who can edit leads and create deals', function (string $component) {
+        $lead = stagedLead();
+
+        expect(leadPageLinks($component, $lead))->toContain(convertUrl($lead));
+    })->with('lead pages');
+
+    it('is hidden when Deals is disabled, leaving the other actions', function (string $component) {
+        config()->set('laravel-crm.modules', ['leads']);
+        $lead = stagedLead();
+
+        expect(leadPageLinks($component, $lead))
+            ->not->toContain(convertUrl($lead))
+            ->toContain(route('laravel-crm.leads.edit', $lead));
+    })->with('lead pages');
+
+    it('is hidden from a user who cannot create deals', function (string $component) {
+        $this->actingAsUserWithPermissions(['view crm leads', 'edit crm leads', 'view crm deals']);
+        $lead = stagedLead();
+
+        expect(leadPageLinks($component, $lead))
+            ->not->toContain(convertUrl($lead))
+            ->toContain(route('laravel-crm.leads.edit', $lead));
+    })->with('lead pages');
+
+    it('is hidden from a user who cannot edit leads', function (string $component) {
+        $this->actingAsUserWithPermissions(['view crm leads', 'view crm deals', 'create crm deals']);
+        $lead = stagedLead();
+
+        expect(leadPageLinks($component, $lead))->not->toContain(convertUrl($lead));
+    })->with('lead pages');
+});
+
 describe('opening deal create', function () {
+    it('opens for a user who can create deals', function () {
+        $this->get(convertUrl(newLead()))->assertOk();
+    });
+
+    it('is forbidden when Deals is disabled', function () {
+        config()->set('laravel-crm.modules', ['leads']);
+
+        $this->get(convertUrl(newLead()))->assertForbidden();
+    });
+
+    it('is forbidden without permission to create deals', function () {
+        $this->actingAsUserWithPermissions(['view crm leads', 'edit crm leads', 'view crm deals']);
+
+        $this->get(convertUrl(newLead()))->assertForbidden();
+    });
+
     it('turns a converted lead back to the lead with a message', function () {
         $lead = newLead(['converted_at' => now()]);
 

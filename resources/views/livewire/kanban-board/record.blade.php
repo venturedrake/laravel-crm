@@ -20,11 +20,13 @@
                         @canany(['view crm leads', 'edit crm leads', 'delete crm leads'])
                             <x-crm-board-card-menu>
                                 @can('edit crm leads')
-                                    <li>
-                                        <a class="my-0.5 py-1.5 px-4 hover:text-inherit whitespace-nowrap" href="{{ route('laravel-crm.deals.create', ['model' => 'lead', 'id' => $record['id']]) }}" wire:navigate draggable="false">
-                                            <span class="mary-hideable whitespace-nowrap truncate">{{ ucfirst(__('laravel-crm::lang.convert')) }}</span>
-                                        </a>
-                                    </li>
+                                    @can('create', \VentureDrake\LaravelCrm\Models\Deal::class)
+                                        <li>
+                                            <a class="my-0.5 py-1.5 px-4 hover:text-inherit whitespace-nowrap" href="{{ route('laravel-crm.deals.create', ['model' => 'lead', 'id' => $record['id']]) }}" wire:navigate draggable="false">
+                                                <span class="mary-hideable whitespace-nowrap truncate">{{ ucfirst(__('laravel-crm::lang.convert')) }}</span>
+                                            </a>
+                                        </li>
+                                    @endcan
                                 @endcan
                                 @can('view crm leads')
                                     <x-mary-menu-item link="{{ route('laravel-crm.leads.show', ['lead' => $record['id']]) }}" title="{{ ucfirst(__('laravel-crm::lang.view')) }}" />

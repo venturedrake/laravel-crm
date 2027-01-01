@@ -62,7 +62,7 @@ it('renders the integrations page without any jQuery', function () {
 it('renders the not-installed notice without any jQuery', function () {
     Livewire::test(XeroConnect::class)
         ->set('installed', false)
-        ->assertSee('composer require dcblogdev/laravel-xero')
+        ->assertSee("The Xero integration isn't available in this CRM.")
         ->assertDontSee('$(document)', false)
         ->assertDontSee('jQuery', false);
 });
@@ -79,6 +79,7 @@ it('shows the connected organization and pre-fills the settings toggles', functi
         ->assertSee('You are connected to the Xero organization')
         ->assertSee('Acme Ltd')
         ->assertDontSee('Connect to Xero')
+        ->assertDontSee("The Xero integration isn't available")
         ->assertSet('setting_contacts', true)
         ->assertSet('setting_products', false)
         ->assertSet('setting_invoices', true);
