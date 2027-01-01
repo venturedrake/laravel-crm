@@ -144,6 +144,16 @@
                             <td class="bold-totals-label">{{ ucfirst(__('laravel-crm::lang.total')) }}</td>
                             <td class="bold-totals-value">{{ crm_money($invoice->total, $invoice->currency) }}</td>
                         </tr>
+                        @if($invoice->hasPayment())
+                            <tr>
+                                <td class="bold-totals-label">{{ ucfirst(__('laravel-crm::lang.amount_paid')) }}</td>
+                                <td class="bold-totals-value">{{ crm_money($invoice->amount_paid, $invoice->currency) }}</td>
+                            </tr>
+                            <tr class="bold-totals-final">
+                                <td class="bold-totals-label">{{ ucfirst(__('laravel-crm::lang.balance_due')) }}</td>
+                                <td class="bold-totals-value">{{ crm_money($invoice->balanceDue(), $invoice->currency) }}</td>
+                            </tr>
+                        @endif
                     </table>
                 </td>
             </tr>

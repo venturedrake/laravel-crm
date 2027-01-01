@@ -835,6 +835,30 @@ the API rounded it to 3.46. It is now **refused with an error** instead (#179).
   deploy skips the composer hook, run `php artisan laravelcrm:upgrade`. The new product form needs it to
   keep a price that is typed just after the currency or the tax rate is changed.
 
+### Payments on invoice PDFs
+
+Once an invoice has a payment or is marked paid, its PDF shows **Amount paid** and **Balance due** under
+the total (#190). This applies to the preview, the download, the emailed copy and the portal, also for
+invoices that already exist. The PDF of an unpaid invoice has not changed.
+
+An invoice in Xero still uses Xero's own PDF for the preview, the download and the email, when Xero can
+supply it. The portal always uses the CRM's template, so it shows the two rows.
+
+If you have published the CRM's views, re-publish these. An old copy keeps working, without the two rows:
+
+- `invoices/pdf.blade.php` (the `classic` template)
+- `pdfs/bold/invoice.blade.php`
+- `pdfs/compact/invoice.blade.php`
+- `pdfs/modern/invoice.blade.php`
+- `pdfs/professional/invoice.blade.php`
+
+**Your PDFs can change from Classic back to Modern.** This applies to quotes, orders, invoices, deliveries
+and purchase orders, if you published the views from 2.4.0 or later, never edited the `pdf.blade.php` of
+that document, and have not chosen a template. The CRM took such a copy for your own design as soon as a
+later release changed the file, and used the old Classic layout. It now recognizes the copy as unedited
+and uses the default, Modern. To keep Classic, choose it under **Settings → Templates**. A copy you have
+edited, or one published before 2.4.0, is still used as before.
+
 ### Custom fields on an order made from a quote
 
 A new order made from a quote now starts with the quote's custom field values (#183). They can be changed
