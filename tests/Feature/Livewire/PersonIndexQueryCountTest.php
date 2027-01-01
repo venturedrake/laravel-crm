@@ -124,6 +124,13 @@ it('still resolves the primary email when nothing eager loaded it', function () 
         ->and($person->getPrimaryPhone()->number)->toBe('555000');
 });
 
+it('lists the only email of a person who has none marked primary', function () {
+    $person = Person::create(['first_name' => 'Jane']);
+    $person->emails()->create(['address' => 'jane@example.com', 'primary' => 0]);
+
+    Livewire::test(PersonIndex::class)->assertSee('jane@example.com');
+});
+
 it('shows each row\'s delete warning without a query per row', function () {
     // Delete permission renders the delete dialog, and with it each row's
     // deleteWarning(), which reads the withCount() aggregates.

@@ -89,6 +89,21 @@ it('fills the drawer from its own record on open', function (string $component, 
         ->and($test->get('message'))->not->toBeEmpty();
 })->with('send drawers');
 
+it('fills in the recipient only when the person has one address or a primary one', function (string $component, string $parameter, string $event, string $drawer, string $permission, Closure $record) {
+    $this->actingAsUserWithPermissions(["view {$permission}"]);
+
+    $person = Person::create(['first_name' => 'Jane', 'last_name' => 'Smith']);
+    $person->emails()->create(['address' => 'jane@example.com', 'primary' => 0]);
+
+    $test = Livewire::test($component, [$parameter => $record(['person_id' => $person->id])])
+        ->call('open')
+        ->assertSet('to', 'jane@example.com');
+
+    $person->emails()->create(['address' => 'jane@example.org', 'primary' => 0]);
+
+    $test->call('open')->assertSet('to', null);
+})->with('send drawers');
+
 it('opens a shared instance for the record a row names', function (string $component, string $parameter, string $event, string $drawer, string $permission, Closure $record) {
     $this->actingAsUserWithPermissions(["view {$permission}"]);
 

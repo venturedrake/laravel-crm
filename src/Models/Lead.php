@@ -94,7 +94,7 @@ class Lead extends Model
             return $this->person->getPrimaryEmail();
         }
 
-        return $this->primaryContactDetail('primaryEmail', 'emails');
+        return $this->primaryContactDetail('primaryEmail');
     }
 
     /**
@@ -111,7 +111,7 @@ class Lead extends Model
             return $this->person->getPrimaryPhone();
         }
 
-        return $this->primaryContactDetail('primaryPhone', 'phones');
+        return $this->primaryContactDetail('primaryPhone');
     }
 
     /**
@@ -128,7 +128,7 @@ class Lead extends Model
             return $this->organization->getPrimaryAddress();
         }
 
-        return $this->primaryContactDetail('primaryAddress', 'addresses');
+        return $this->primaryContactDetail('primaryAddress');
     }
 
     public function isConverted(): bool
