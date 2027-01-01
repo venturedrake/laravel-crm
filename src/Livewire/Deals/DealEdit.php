@@ -31,6 +31,7 @@ class DealEdit extends Component
         $this->description = $deal->description;
         $this->amount = $deal->amount;
         $this->currency = $deal->currency;
+        $this->address_country = app('laravel-crm.settings')->get('country', 'United States');
         $this->pipeline = Pipeline::where('model', get_class(new Deal))->first();
         $this->pipeline_stage_id = $deal->pipelineStage->id ?? null;
         $this->expected_close = ($deal->expected_close) ? $deal->expected_close->format('Y-m-d') : null;

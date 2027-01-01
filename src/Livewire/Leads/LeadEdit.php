@@ -28,13 +28,15 @@ class LeadEdit extends Component
         $this->person_id = $lead->person ? $lead->person->id : null;
         $this->person_name = $lead->person ? $lead->person->name : null;
 
+        $this->address_country = app('laravel-crm.settings')->get('country', 'United States');
+
         if ($address = $lead->getPrimaryAddress()) {
-            $this->address_line_1 = $address->line_1;
-            $this->address_line_2 = $address->line_2;
-            $this->address_line_3 = $address->line_3;
-            $this->address_suburb = $address->suburb;
+            $this->address_line_1 = $address->line1;
+            $this->address_line_2 = $address->line2;
+            $this->address_line_3 = $address->line3;
+            $this->address_suburb = $address->city;
             $this->address_state = $address->state;
-            $this->address_postcode = $address->postcode;
+            $this->address_postcode = $address->code;
             $this->address_country = $address->country;
         }
 
