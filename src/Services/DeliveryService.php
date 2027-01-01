@@ -11,6 +11,7 @@ use VentureDrake\LaravelCrm\Repositories\DeliveryRepository;
 use VentureDrake\LaravelCrm\Support\AddressContent;
 use VentureDrake\LaravelCrm\Support\PdfTemplateRegistry;
 use VentureDrake\LaravelCrm\Support\Quantity;
+use VentureDrake\LaravelCrm\Support\UserOption;
 
 class DeliveryService
 {
@@ -40,7 +41,7 @@ class DeliveryService
                 'delivery_expected' => $request->delivery_expected,
                 'delivered_on' => $request->delivered_on,
                 'pdf_template' => PdfTemplateRegistry::sanitize($request->pdf_template ?? null),
-                'user_owner_id' => $request->user_owner_id ?? auth()->user()->id,
+                'user_owner_id' => UserOption::id($request->user_owner_id ?? auth()->user()->id),
             ];
 
             if (! $withDeliveredOn) {

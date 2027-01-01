@@ -8,6 +8,7 @@ use VentureDrake\LaravelCrm\Models\Lead;
 use VentureDrake\LaravelCrm\Models\Pipeline;
 use VentureDrake\LaravelCrm\Models\PipelineStage;
 use VentureDrake\LaravelCrm\Repositories\LeadRepository;
+use VentureDrake\LaravelCrm\Support\UserOption;
 
 class LeadService
 {
@@ -42,7 +43,7 @@ class LeadService
             'currency' => $request->currency,
             'lead_status_id' => 1,
             'lead_source_id' => $request->lead_source_id ?? null,
-            'user_owner_id' => $request->user_owner_id,
+            'user_owner_id' => UserOption::id($request->user_owner_id),
             'pipeline_id' => optional(PipelineStage::find($request->pipeline_stage_id))->pipeline?->id,
             'pipeline_stage_id' => $request->pipeline_stage_id ?? null,
         ]);
@@ -88,7 +89,7 @@ class LeadService
             'amount' => $request->amount,
             'currency' => $request->currency,
             'lead_source_id' => $request->lead_source_id ?? null,
-            'user_owner_id' => $request->user_owner_id,
+            'user_owner_id' => UserOption::id($request->user_owner_id),
             'pipeline_id' => optional(PipelineStage::find($request->pipeline_stage_id))->pipeline?->id,
             'pipeline_stage_id' => $request->pipeline_stage_id ?? null,
         ]);

@@ -56,8 +56,8 @@
         "laravel/boost": "^2.3",
         "laravel/pint": "^1.10",
         "orchestra/testbench": "^10.0|^11.0",
-        "pestphp/pest": "^3.0|^4.0",
-        "pestphp/pest-plugin-laravel": "^3.0|^4.0"
+        "pestphp/pest": "^3.0|^4.0|^3.0|^4.0",
+        "pestphp/pest-plugin-laravel": "^3.0|^4.0|^3.0|^4.0"
     },
     "suggest": {
         "dcblogdev/laravel-xero": "Required for the Xero integration (contact, product, invoice and purchase order sync). Note: capped at guzzlehttp/guzzle ^7, so installing it pins your app to Guzzle 7."

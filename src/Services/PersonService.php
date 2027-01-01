@@ -10,6 +10,7 @@ use VentureDrake\LaravelCrm\Models\Person;
 use VentureDrake\LaravelCrm\Models\Phone;
 use VentureDrake\LaravelCrm\Repositories\PersonRepository;
 use VentureDrake\LaravelCrm\Support\AddressContent;
+use VentureDrake\LaravelCrm\Support\UserOption;
 
 class PersonService
 {
@@ -37,7 +38,7 @@ class PersonService
             'gender' => $request->gender,
             'birthday' => $request->birthday,
             'description' => $request->description,
-            'user_owner_id' => $request->user_owner_id,
+            'user_owner_id' => UserOption::id($request->user_owner_id),
         ]);
 
         $this->updatePersonPhones($person, $request->phones);
@@ -55,7 +56,7 @@ class PersonService
             'external_id' => Uuid::uuid4()->toString(),
             'first_name' => $name['first_name'],
             'last_name' => $name['last_name'] ?? null,
-            'user_owner_id' => $request->user_owner_id ?? auth()->user()->id,
+            'user_owner_id' => UserOption::id($request->user_owner_id ?? auth()->user()->id),
         ]);
 
         if ($request->phone) {
@@ -111,7 +112,7 @@ class PersonService
             'gender' => $request->gender,
             'birthday' => $request->birthday,
             'description' => $request->description,
-            'user_owner_id' => $request->user_owner_id,
+            'user_owner_id' => UserOption::id($request->user_owner_id),
         ]);
 
         $this->updatePersonPhones($person, $request->phones);

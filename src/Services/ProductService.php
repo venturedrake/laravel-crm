@@ -6,6 +6,7 @@ use Dcblogdev\Xero\Facades\Xero;
 use VentureDrake\LaravelCrm\Models\Product;
 use VentureDrake\LaravelCrm\Models\ProductVariation;
 use VentureDrake\LaravelCrm\Repositories\ProductRepository;
+use VentureDrake\LaravelCrm\Support\UserOption;
 use VentureDrake\LaravelCrm\Support\XeroIntegration;
 
 class ProductService
@@ -36,7 +37,7 @@ class ProductService
             'tax_rate_id' => $request->tax_rate_id ?? null,
             'tax_rate' => $request->tax_rate ?? null,
             'description' => $request->description ?? null,
-            'user_owner_id' => $request->user_owner_id,
+            'user_owner_id' => UserOption::id($request->user_owner_id),
         ]);
 
         $productPrice = $product->productPrices()->create([
@@ -94,7 +95,7 @@ class ProductService
             'tax_rate_id' => $request->tax_rate_id ?? null,
             'tax_rate' => $request->tax_rate ?? null,
             'description' => $request->description ?? null,
-            'user_owner_id' => $request->user_owner_id,
+            'user_owner_id' => UserOption::id($request->user_owner_id),
         ]);
 
         // The same row ProductEdit loads: a product priced only in another

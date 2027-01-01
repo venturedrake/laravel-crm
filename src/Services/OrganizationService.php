@@ -9,6 +9,7 @@ use VentureDrake\LaravelCrm\Models\Organization;
 use VentureDrake\LaravelCrm\Models\Phone;
 use VentureDrake\LaravelCrm\Repositories\OrganizationRepository;
 use VentureDrake\LaravelCrm\Support\AddressContent;
+use VentureDrake\LaravelCrm\Support\UserOption;
 
 class OrganizationService
 {
@@ -39,7 +40,7 @@ class OrganizationService
             'total_money_raised' => $request->total_money_raised,
             'linkedin' => $request->linkedin,
             'description' => $request->description,
-            'user_owner_id' => $request->user_owner_id,
+            'user_owner_id' => UserOption::id($request->user_owner_id),
         ]);
 
         $this->updateOrganizationPhones($organization, $request->phones);
@@ -74,7 +75,7 @@ class OrganizationService
             'total_money_raised' => $request->total_money_raised,
             'linkedin' => $request->linkedin,
             'description' => $request->description,
-            'user_owner_id' => $request->user_owner_id ?? auth()->user()->id,
+            'user_owner_id' => UserOption::id($request->user_owner_id ?? auth()->user()->id),
         ]);
 
         $address = [
@@ -130,7 +131,7 @@ class OrganizationService
             'total_money_raised' => $request->total_money_raised,
             'linkedin' => $request->linkedin,
             'description' => $request->description,
-            'user_owner_id' => $request->user_owner_id,
+            'user_owner_id' => UserOption::id($request->user_owner_id),
         ]);
 
         $this->updateOrganizationPhones($organization, $request->phones);
