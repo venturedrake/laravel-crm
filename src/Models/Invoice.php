@@ -115,6 +115,24 @@ class Invoice extends Model
         $this->attributes['amount_paid'] = Money::toInteger($value);
     }
 
+    /**
+     * Whether there is a payment to show on the invoice. One marked paid
+     * counts, as older ones can be paid with no amount recorded.
+     */
+    public function hasPayment(): bool
+    {
+        return (int) $this->amount_paid > 0 || $this->fully_paid_at !== null;
+    }
+
+    /**
+     * What is left to pay, as the amount x 100. Worked out from the total and
+     * what has been paid: the stored amount_due can be stale on older invoices.
+     */
+    public function balanceDue(): int
+    {
+        return $this->fully_paid_at ? 0 : max(0, (int) $this->total - (int) $this->amount_paid);
+    }
+
     public function person()
     {
         return $this->belongsTo(Person::class);

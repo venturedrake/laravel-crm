@@ -69,6 +69,63 @@ class PdfTemplateRegistry
     ];
 
     /**
+     * The md5 of every version of the LEGACY_VIEWS files shipped since 2.4.0,
+     * when `modern` became the default. An unedited copy published from any of
+     * these releases is not a customisation, see probePublishedOverride().
+     *
+     * When you change one of the files, add its new hash and keep the old
+     * ones. Without the old hash, every host with an unedited copy is switched
+     * from the default template to the old layout. Copies from before 2.4.0
+     * are left out on purpose: they have never rendered as `modern`.
+     *
+     * @var array<string, array<int, string>>
+     */
+    public const SHIPPED_LEGACY_HASHES = [
+        'invoice' => [
+            'b22418199ec658f02f19170d4279a01a', // 2.4.0
+            '413ad9ba71b1118726a161dd736711e5', // 2.4.1 to 2.4.7
+            '0d351266587aee2dd29a0b380f0e6cd4', // 2.5.0 to 2.6.0
+            'd67ce65e2291f5573fa8e7b9632cd41f', // 2.7.0 to 2.7.6
+            '2b8d6537941a835465de435e378b4830', // 2.7.7 to 2.7.8
+            'eb951876af3b7596d6951f8906d8810f', // 2.7.9
+            '0c4a156561e02d693dd06a6b8f3be392', // payments on invoice PDFs (#190)
+        ],
+        'order' => [
+            '42536c1bfb79b0a38416acc522b05779', // 2.4.0
+            '3e01f1901abc501a3da9137c43da5205', // 2.4.1 to 2.4.7
+            '12c91972288cdb85877d3c95e84c93ba', // 2.5.0 to 2.6.0
+            'c277f16cc661474980b7fd04443c7635', // 2.7.0 to 2.7.6
+            '3c89972125fbb577bdb6c8bc2284e0d8', // 2.7.7 to 2.7.8
+            '8d30cb458ac260566c69cbc0df4fbd6e', // 2.7.9
+        ],
+        'purchase-order' => [
+            'f61482b79ef60f2be40f40ed2f9a99d4', // 2.4.0
+            'ef5c4e07bdab26a09b3e97cc5deda44f', // 2.4.1 to 2.4.7
+            '0af38251d5d0cdf6a9319c42393ee681', // 2.5.0
+            '47c0b270aa5f19995aa392bead551bf3', // 2.6.0
+            '12cb448ba982b742cada5fac08341b46', // 2.7.0 to 2.7.6
+            '0e9e9db3af6631bb17f808a8f49483b2', // 2.7.7 to 2.7.8
+            '0b9c5673311d79353dedfa80353e7c94', // 2.7.9
+        ],
+        'delivery' => [
+            '211906d98bc0a39c3d76495b54024f8a', // 2.4.0
+            'd8223b6e3d5f80ef6b39e0fd5b7731ca', // 2.4.1 to 2.4.7
+            '8789d1defaa349281e4096dc6dde219a', // 2.5.0
+            'daae03e57543b5d471ff20be21ed0bbd', // 2.6.0
+            'e5013658fcd2c6b1b372c471bdd7e7ba', // 2.7.0 to 2.7.2
+            'b29d2028fc4a081bee7391ec8646a880', // 2.7.3 to 2.7.9
+        ],
+        'quote' => [
+            'faad70bb67eafc579b53b7fd6e5baf04', // 2.4.0
+            '49c7e9c82ab6aa75eed37fd301ffc59b', // 2.4.1 to 2.4.7
+            '7f60c4e7a1cd4cf3c7636a1a0089f481', // 2.5.0 to 2.6.0
+            'a17309a50893650dac6090ec1603f59c', // 2.7.0 to 2.7.6
+            'aca74ca2c43366eda8791927efab5e82', // 2.7.7 to 2.7.8
+            '4b086059a7bdac7129d9878cf7ed3ee4', // 2.7.9
+        ],
+    ];
+
+    /**
      * Memoised publishedOverrideView() answers, keyed by doc type.
      *
      * The probe hashes two files, which is nothing next to rendering a PDF,
@@ -299,8 +356,8 @@ class PdfTemplateRegistry
      * entire views directory, so the presence of the file says nothing on its
      * own — a host that published last week has a byte-identical copy it never
      * intended as an override, and honouring that would pin them to the old
-     * layout forever. A hash mismatch is the only reliable signal that someone
-     * edited it.
+     * layout forever. A hash that matches no version we have shipped is the only
+     * reliable signal that someone edited it.
      */
     public static function publishedOverrideView(string $docType): ?string
     {
@@ -337,7 +394,11 @@ class PdfTemplateRegistry
             return null;
         }
 
-        if (md5_file($published) === md5_file($shipped)) {
+        $hash = md5_file($published);
+
+        // An unedited copy from an earlier release differs from the current
+        // file too, but nobody customised it.
+        if ($hash === md5_file($shipped) || in_array($hash, self::SHIPPED_LEGACY_HASHES[$docType] ?? [], true)) {
             return null;
         }
 

@@ -81,6 +81,32 @@ test('an untouched publish is not an override', function () {
     });
 });
 
+test('an untouched publish from an earlier release is not an override', function () {
+    // The shipped file has changed since 2.7.9, so this copy differs from it
+    // without anyone having edited it.
+    $released = file_get_contents(dirname(__DIR__, 2).'/Stubs/views/invoice-pdf-2.7.9.blade.php');
+
+    expect($released)->not->toBe(file_get_contents(shippedPdfPath('invoice')));
+
+    withPublishedPdfView('invoice', $released, function () {
+        expect(PdfTemplateRegistry::viewForModel('invoice'))
+            ->toBe('laravel-crm::pdfs.modern.invoice');
+    });
+
+    withPublishedPdfView('invoice', $released.'<p>Edited</p>', function () {
+        expect(PdfTemplateRegistry::viewForModel('invoice'))
+            ->toBe('laravel-crm::invoices.pdf');
+    });
+});
+
+test('the shipped view is in the list of shipped hashes', function (string $docType) {
+    // If this fails, you changed the view: add its new hash to
+    // SHIPPED_LEGACY_HASHES and keep the old ones. Unedited copies of this
+    // version count as customised after the next change otherwise.
+    expect(PdfTemplateRegistry::SHIPPED_LEGACY_HASHES[$docType])
+        ->toContain(md5_file(shippedPdfPath($docType)));
+})->with(PdfTemplateRegistry::DOC_TYPES);
+
 test('a template saved in settings beats the published view', function () {
     withPublishedPdfView('invoice', '<p>My own invoice layout</p>', function () {
         app('laravel-crm.settings')->set(PdfTemplateRegistry::settingKey('invoice'), 'bold');
